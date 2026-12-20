@@ -4,9 +4,13 @@ import java.util.Arrays;
 
 /**
  * A model of the world: n sprites, each at a position relative to the model's anchor, and one
- * direction shared by all of them. The relative positions are given for a model facing north;* turning the model turns the frame and the relative position of every sprite. The turned
- * positions of the eight directions are worked out once, when the model is built, so painting
- * never repeats the trigonometry.
+ * direction shared by all of them. The sprites are fixed pictures that several models can share;
+ * everything that changes is kept here: the anchor, the direction, and which frame each sprite
+ * shows.
+ *
+ * <p>The relative positions are given for a model facing north; turning the model turns the
+ * bitmap and the relative position of every sprite. The turned positions of the eight directions
+ * are worked out once, when the model is built, so painting never repeats the trigonometry.
  */
 final class Model {
     private final Sprite[] sprites;
@@ -14,11 +18,13 @@ final class Model {
     private final int[][][] positions;
     /** Whether each sprite is painted. */
     private final boolean[] shown;
+    /** Current frame of the animation of each sprite. */
+    private final int[] currentFrames;
     /** Anchor of the model in the grid. */
     private int column;
     private int row;
     private Direction direction = Direction.N;
-    /** Direction the model wants to face; it turns one step towards it per painting. */
+    /** Direction the model wants to face; it turns one eighth towards it per step. */
     private Direction targetDirection = Direction.N;
 
     /**
@@ -33,6 +39,7 @@ final class Model {
         this.positions = turnedPositions(positions);
         shown = new boolean[sprites.length];
         Arrays.fill(shown, true);
+        currentFrames = new int[sprites.length];
     }
 
     /** The relative positions turned to each of the eight directions, north first. */
@@ -57,7 +64,22 @@ final class Model {
         this.row = row;
     }
 
-    /** Turns the model at once, so every sprite takes the frame and offset of the new direction. */
+    /**
+     * Moves the anchor over the closed world: past one edge it comes back in on the opposite one.
+     *
+     * @param dx cells to the right, negative to the left
+     * @param dy cells down, negative up
+     * @return whether the anchor crossed an edge
+     */
+    boolean move(int dx, int dy, CellGrid cells) {
+        int nextColumn = column + dx;
+        int nextRow = row + dy;
+        column = Math.floorMod(nextColumn, cells.columns());
+        row = Math.floorMod(nextRow, cells.rows());
+        return column != nextColumn || row != nextRow;
+    }
+
+    /** Turns the model at once, so every sprite takes the bitmap and offset of the new direction. */
     void face(Direction direction) {
         this.direction = direction;
         targetDirection = direction;
@@ -91,7 +113,7 @@ final class Model {
         targetDirection = directionTowards(x, y);
     }
 
-    /** Turns one step towards the target direction, the short way round. */
+    /** Turns one eighth towards the target direction, the short way round. */
     private void turnTowardsTarget() {
         int diff = Math.floorMod(targetDirection.ordinal() - direction.ordinal(),
                 Direction.values().length);
@@ -107,28 +129,34 @@ final class Model {
         this.shown[sprite] = shown;
     }
 
-    /** Advances the animation of every sprite by one tick. */
+    /**
+     * One step of the model: it turns one eighth towards the direction it wants to face, and
+     * every sprite moves to its next frame, going back to the first after the last one.
+     */
     void step() {
-        for (Sprite sprite : sprites) {
-            sprite.nextFrame();
+        turnTowardsTarget();
+        for (int i = 0; i < sprites.length; i++) {
+            currentFrames[i] = (currentFrames[i] + 1) % sprites[i].frameCount();
         }
     }
 
     /**
-     * Paints the model: every shown sprite in the frame for the model's direction, centred on
-     * its relative position turned with the model.
+     * Paints the model: every shown sprite in its current frame and the model's direction,
+     * centred on its relative position turned with the model. Painting changes nothing in the
+     * model.
      */
     void paint(CellGrid cells) {
-        turnTowardsTarget();
         int[][] offsets = positions[direction.ordinal()];
         for (int i = 0; i < sprites.length; i++) {
             if (!shown[i]) {
                 continue;
             }
             Sprite sprite = sprites[i];
-            int frame = sprite.frameOf(direction);
-            cells.stamp(sprite, frame, column + offsets[i][0] - sprite.getWidth(frame) / 2,
-                    row + offsets[i][1] - sprite.getHeight(frame) / 2, CellGrid.MAX_INTENSITY);
+            int frame = currentFrames[i];
+            int bitmap = sprite.bitmapOf(direction, frame);
+            cells.stamp(sprite, bitmap, column + offsets[i][0] - sprite.getWidth(bitmap) / 2,
+                    row + offsets[i][1] - sprite.getHeight(bitmap) / 2,
+                    sprite.colorOf(frame), CellGrid.MAX_INTENSITY);
         }
     }
 }

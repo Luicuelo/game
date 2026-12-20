@@ -1,0 +1,413 @@
+DISEÑO DE LOS SPRITES
+=====================
+
+Cómo pasa un dibujo hecho con letras a ser una nave que gira en la pantalla.
+
+El código está en cinco clases:
+
+  Drawings        los dibujos, hechos con letras
+  SpriteBuilder   lee los dibujos, los gira y crea los sprites
+  Sprite          guarda el resultado: formas y colores. No cambia nunca
+  Model           un objeto del juego: qué sprites usa, dónde está, hacia dónde mira y
+                  en qué frame va su animación
+  CellGrid        los pinta (método stamp)
+
+Contenido:
+
+  1. Las palabras
+  2. Del texto a las intensidades
+  3. Cómo se guardan los bitmaps
+  4. Los colores
+  5. Qué bitmap toca pintar
+  6. Sprites con 8, 4 o 1 direcciones
+  7. El giro
+  8. Pintar
+  9. Cómo añadir un objeto nuevo
+ 10. Por qué se hizo así
+
+
+1. LAS PALABRAS
+---------------
+
+  Dibujo      El texto original, siempre apuntando al norte. Por ejemplo, HULL,
+              el casco de la nave. Están todos en Drawings.
+
+  Frame       Un fotograma, como en el cine. El invasor tiene 2 frames: con las
+              patas de una forma y de otra. La nave tiene 1.
+
+  Bitmap      Una rejilla de intensidades ya preparada para pintar: un frame
+              girado a una dirección.
+
+  Celda       Un cuadrado del mundo. Con cell-size 2, son 2x2 píxeles.
+
+  Punto       Una división de la celda que solo existe mientras se gira.
+              Cada celda tiene 4x4 = 16 puntos.
+
+La diferencia que más confunde es la de frame y bitmap:
+
+  número de bitmaps = direcciones x frames
+
+  Nave       8 direcciones x 1 frame  =  8 bitmaps
+  Llama      8 direcciones x 2 frames = 16 bitmaps
+  Invasor    1 dirección   x 2 frames =  2 bitmaps
+
+
+2. DEL TEXTO A LAS INTENSIDADES                             (cellsOf)
+-------------------------------
+
+Cada letra del dibujo es una celda, y dice cuánto se pinta:
+
+  #         100 %   255   el borde
+  *          75 %   191   relleno
+  X          50 %   128
+  x          25 %    64
+  .          15 %    38
+  espacio     0 %     0   no se pinta
+
+La nave:
+
+        #
+       #*#
+      #***#
+      #***#
+     #*****#
+     #*****#
+    #*******#
+    #*******#
+   #*********#
+   #**#####**#
+   ##       ##
+  ##         ##
+
+Una intensidad no es un color. Dice cuánto se pinta, no de qué color.
+
+El resultado es siempre cuadrado. Si el dibujo no lo es, se centra en un cuadrado
+con el lado más largo.
+
+
+3. CÓMO SE GUARDAN LOS BITMAPS                              (spriteOf, Sprite)
+------------------------------
+
+Están todos en un solo array:
+
+  int[][][] bitmaps        bitmaps[bitmap][x][y] = intensidad de una celda
+
+El orden es importante: los frames van juntos, y el grupo se repite para cada
+dirección. Con dos frames, A y B:
+
+  bitmap       0    1    2    3    4    5   ...
+  frame        A    B    A    B    A    B   ...
+  dirección    N    N    NE   NE   E    E   ...
+
+Gracias a ese orden, el siguiente frame es siempre el siguiente bitmap: +1.
+
+
+Cada bitmap puede tener su tamaño
+
+Al girar en diagonal hace falta más sitio (apartado 7), así que los bitmaps de la
+nave no miden todos lo mismo:
+
+  bitmaps
+   |-- [0]  N    13x13
+   |-- [1]  NE   19x19
+   |-- [2]  E    13x13
+   |-- [3]  SE   19x19
+   ...
+
+En Java esto es natural: un int[][][] no es un cubo, es un array de referencias a
+otros arrays, y cada uno puede medir lo que quiera. Es una estantería con cajas de
+distinto tamaño. Por eso se crea con los corchetes finales vacíos:
+
+  new int[directionCount * frames.length][][]
+
+
+4. LOS COLORES
+--------------
+
+Se guarda un color por frame, no por bitmap: el fuego de la llama es rojo y su
+núcleo amarillo, mire adonde mire.
+
+  Palette[] colors         colors[frame]
+
+Como hay un color por frame, el número de colores es también el número de frames.
+Por eso un invasor de un solo color lo repite: { YELLOW, YELLOW } son dos frames.
+
+
+5. QUÉ BITMAP TOCA PINTAR                                   (Sprite, Model)
+-------------------------
+
+Primero, quién guarda qué:
+
+  Sprite    lo fijo: los bitmaps, los colores y en qué bitmap empieza cada
+            dirección. Una vez creado, no cambia.
+
+  Model     lo que cambia: el ancla (columna y fila), la dirección y el frame
+            actual de cada uno de sus sprites.
+
+El juego crea modelos. Dos naves en pantalla son dos modelos que comparten los mismos
+sprites: cada una está en su sitio, mira hacia su lado y va por su frame, pero los
+dibujos solo se guardan una vez.
+
+                    +--> Model nave 1    (10, 50)   E    llama en el frame 0
+  casco y llama  ---+
+                    +--> Model nave 2    (80, 20)   SO   llama en el frame 1
+
+Para pintar, el modelo le dice al sprite la dirección y el frame, y el sprite
+responde con el bitmap:
+
+  bitmapOf(dirección, frame) = primer bitmap de la dirección + frame
+
+Ejemplo con la llama, que tiene 2 frames, mirando al este:
+
+  el este empieza en el bitmap 4
+  frame 0  ->  4 + 0 = bitmap 4, el fuego
+  frame 1  ->  4 + 1 = bitmap 5, el núcleo
+
+Si gira al sur, que empieza en el 8, pasa al 8 o al 9. Cambia la dirección y se
+conserva el frame.
+
+Model.step() hace dos cosas: gira el modelo un octavo de vuelta hacia donde quiere mirar
+(si no está ya) y avanza la animación de todos sus sprites:
+
+  currentFrames[i] = (currentFrames[i] + 1) % sprites[i].frameCount()
+
+El resto de la división (%) hace que, tras el último frame, se vuelva al primero:
+mirando al este se alterna 4, 5, 4, 5... y nunca se llega al 6, que ya es de otra
+dirección.
+
+Hay un frame actual por sprite, y no uno por modelo, porque pueden tener distinto
+número: en la nave, el casco tiene 1 frame y la llama 2.
+
+
+6. SPRITES CON 8, 4 O 1 DIRECCIONES                         (spriteOf)
+-----------------------------------
+
+No todo necesita girar. spriteOf recibe cuántas direcciones se guardan:
+
+  8   todas: la nave y la llama
+  4   solo N, E, S y O
+  1   ninguna: el invasor y el escudo se ven igual miren adonde miren
+
+El juego siempre maneja 8 direcciones, así que hay que decir qué bitmap usa cada
+una. Las que no tienen bitmaps propios toman los de la anterior, en el sentido de
+las agujas del reloj:
+
+  dirección          N   NE  E   SE  S   SO  O   NO
+  grupo con 8        0   1   2   3   4   5   6   7
+  grupo con 4        0   0   1   1   2   2   3   3
+  grupo con 1        0   0   0   0   0   0   0   0
+
+Es lo que calcula:  i * directionCount / 8,  con división entera.
+
+
+7. EL GIRO                                                  (turn)
+----------
+
+El problema
+
+El dibujo tiene pocas celdas. Si se gira cada celda y se lleva a la más cercana,
+unas caen en el mismo sitio y a otras no llega nadie: quedan agujeros.
+
+No se arregla moviendo la cuadrícula. A 45 grados, avanzar una celda en el dibujo
+es avanzar 0,707 en horizontal y 0,707 en vertical:
+
+  celda del dibujo      0      1      2      3      4      5
+  dónde cae             0,00   0,71   1,41   2,12   2,83   3,54
+  celda más cercana     0      1      1      2      3      4
+
+Las celdas 1 y 2 van a parar a la misma, y el desajuste es distinto en cada una.
+Se puede hacer coincidir un centro, pero no todos.
+
+La solución son tres pasos: girar en un lienzo más fino, reducir y ampliar.
+
+  dibujo --rotate--> lienzo de puntos --shrink--> celdas --magnify--> bitmap
+
+
+7.1  Cuánto sitio hace falta                                (sideOfTurned)
+
+Un cuadrado inclinado ocupa más, de esquina a esquina:
+
+  lado x (|cos| + |sin|)
+
+  a 0, 90, 180 y 270 grados:    13 x (1 + 0)         = 13
+  en las diagonales:            13 x (0,707 + 0,707) = 18,4  ->  19
+
+Se redondea hacia arriba y, si sale par, se suma uno. Con un lado impar siempre hay
+una celda justo en el centro, y sobre ella se gira.
+
+La nave no crece: crece el espacio vacío a su alrededor.
+
+
+7.2  Girar en un lienzo más fino                            (rotate)
+
+El lienzo tiene 4x4 puntos por celda (SAMPLES = 4). Para la nave en diagonal son
+19 x 4 = 76 puntos de lado.
+
+La clave es que se trabaja al revés. No se pregunta "¿adónde va esta celda?", sino
+"¿qué había en este punto antes de girar?". Como todos los puntos preguntan, todos
+tienen respuesta, y no puede haber agujeros.
+
+Ejemplo: la nave a 45 grados, punto (50, 30) del lienzo. El centro está en 38.
+
+  1. Distancia al centro. El 0,5 es para medir desde la mitad del punto.
+
+       dx = 50 + 0,5 - 38 = 12,5       a la derecha
+       dy = 30 + 0,5 - 38 = -7,5       hacia arriba
+
+  2. Deshacer el giro. A 45 grados, cos = sin = 0,707.
+
+       sourceX = 38 + dx * cos + dy * sin = 41,5
+       sourceY = 38 - dx * sin + dy * cos = 23,9
+
+  3. De puntos a celdas: dividir entre 4, quitar los decimales y restar el margen,
+     que son las (19 - 13) / 2 = 3 celdas vacías que rodean al dibujo.
+
+       cellX = 10 - 3 = 7
+       cellY =  5 - 3 = 2
+
+  4. Copiar el valor. La celda (7, 2) de la nave es un *, relleno:
+
+       canvas[50][30] = 191
+
+Si la celda cae fuera del dibujo, el punto se queda a 0, vacío.
+
+¿Y dónde se amplía el dibujo? Al dividir entre 4: cuatro puntos seguidos dan la
+misma celda y copian el mismo valor. Se amplía y se gira a la vez, sin necesidad
+de hacer antes una copia grande.
+
+
+7.3  Volver a celdas, votando                               (shrink, vote)
+
+Cada celda del resultado tiene 16 puntos, y entre todos deciden su intensidad en dos
+rondas:
+
+  1. ¿Fondo o dibujo?
+     Si hay más puntos vacíos que pintados, la celda es fondo. Se le deja un gris
+     muy tenue, según cuántos puntos pintados tenga, que suaviza el borde.
+
+  2. ¿Qué parte del dibujo?
+     Gana la intensidad con más puntos. Los del borde (#) cuentan el doble
+     (CONTOUR_VOTES = 2).
+
+¿Por qué el doble? El borde mide solo una celda. Al girar se reparte entre dos y
+puede perder en ambas por poco, y entonces se ve un hueco. Un caso real de la nave
+mirando al suroeste, en una celda junto al morro:
+
+  7 puntos de borde, 8 de relleno, 1 vacío
+
+  sin ventaja    7 contra 8   gana el relleno: hueco en el borde
+  con ventaja   14 contra 8   gana el borde: queda cerrado
+
+Se vota en vez de hacer la media porque la media mezclaría borde y relleno en grises
+intermedios, y el dibujo se vería borroso.
+
+
+7.4  Ampliar                                                (magnify)
+
+Cada celda se repite scale veces a lo ancho y a lo alto:
+
+  big[x][y] = bitmap[x / scale][y / scale]
+
+Se hace al final para que el giro no dependa del tamaño: la nave es la misma, con
+las celdas más grandes.
+
+
+8. PINTAR                                                   (Model.paint, stamp)
+---------
+
+Los bitmaps se calculan una sola vez, al crear el sprite. Durante el juego no se gira
+nada: solo se elige uno y se copia.
+
+Pintar no cambia nada en el modelo: moverse, girar y animarse se hacen en step() y
+move(). Así el juego va igual aunque la pantalla pinte más o menos veces.
+
+  1. Model pide al sprite el bitmap de su dirección y su frame:
+     bitmapOf(direction, frame)
+
+  2. Lo coloca por su centro, restando la mitad de su tamaño:
+     6 celdas si mide 13, 9 si mide 19. La celda central cae siempre en el mismo
+     sitio, y por eso la nave gira sobre sí misma aunque cambie el tamaño.
+
+  3. stamp recorre el bitmap y aplica cada intensidad al color del frame actual:
+
+       intensidad 0      no toca la celda
+       intensidad 255    pone el color entero
+       intermedia        mezcla el color con lo que ya hubiera pintado
+
+stamp pregunta el tamaño a cada bitmap, así que le da igual que sean distintos.
+
+El mundo es cerrado: lo que se sale por la derecha aparece por la izquierda, y lo que
+se sale por abajo, arriba.
+
+
+9. CÓMO AÑADIR UN OBJETO NUEVO
+------------------------------
+
+Un dibujo en Drawings y un método en SpriteBuilder. Por ejemplo, un ovni que no gira.
+
+En Drawings:
+
+  static final String[] UFO = {
+          "     #####     ",
+          "    #*****#    ",
+          "  ###########  ",
+          " #***********# ",
+          "###############",
+          "   ##     ##   "
+  };
+
+En SpriteBuilder:
+
+  static Sprite ufo(int scale) {
+      return spriteOf(
+              new int[][][] {cellsOf(Drawings.UFO)},  // un dibujo por frame
+              new Palette[] {Palette.PURPLE},         // un color por frame
+              1,                                      // direcciones: 8, 4 o 1
+              scale);
+  }
+
+Después, en Simulation, se crea el sprite una vez y un Model por cada ovni que haya en
+pantalla. Cada modelo se coloca con place(), se mueve con move() y se pinta con paint().
+Si tiene varios frames, step() avanza la animación.
+
+Consejos:
+
+  - Todas las filas de un dibujo deben medir lo mismo.
+  - Se dibuja apuntando al norte. Si no va a girar, tal como se ve en pantalla.
+  - Si va a girar, mejor con ancho y alto impares. Con un lado par no hay celda
+    central, y el dibujo salta una celda al cambiar de dirección.
+  - Si va a girar, los detalles de una sola celda (ojos, antenas, ventanillas) se
+    pierden o se rompen en diagonal. Mejor de dos celdas.
+  - step() cambia de frame cada vez que se llama. En cada tick son 60 veces por
+    segundo: bien para una llama, demasiado para un invasor, que solo lo hace al
+    dar un paso.
+
+
+10. POR QUÉ SE HIZO ASÍ
+-----------------------
+
+  Separar lo fijo de lo que cambia
+      El sprite no cambia y el modelo sí. Así muchos objetos iguales comparten un solo
+      sprite sin estorbarse, y girar los dibujos se hace una sola vez para todos.
+
+  Girar siempre el dibujo original
+      Cada dirección sale del dibujo original, no de la dirección anterior. Así los
+      errores no se acumulan.
+
+  Calcular los giros al principio
+      Girar cuesta mucho más que copiar. Se hace una vez y se guarda.
+
+  Girar al revés, del resultado al dibujo
+      Antes se giraban segmentos y se pintaban en el lienzo. Daba casi el mismo
+      resultado con mucho más código, y algún punto podía quedar sin pintar.
+
+  No desplazar la cuadrícula
+      Se probó. Con el mejor desplazamiento, los puntos que no coinciden con su celda
+      bajan solo un 5 %, y ese valor cambia con cada dibujo. No compensa la
+      complicación.
+
+  Lo que no es perfecto
+      En diagonal el borde aún puede tener algún hueco pequeño, y las diagonales se
+      ven algo más irregulares que las rectas. Con 13x13 celdas no hay resolución
+      para mucho más. Si un sprite queda feo en diagonal, es mejor retocar su dibujo
+      que complicar el algoritmo.

@@ -11,10 +11,10 @@ import javafx.scene.image.PixelReader;
  *
  * <p>{@link #paint} writes the colour of every background cell into the framebuffer;
  * {@link #stamp} then draws sprites on top, each cell taking the colour already painted mixed
- * towards the colour of the sprite by the intensity of its frame. The colour of a cell is
+ * towards the colour of the sprite by the intensity of its bitmap. The colour of a cell is
  * worked out once, from the layers to the pixels, which is what the canvas shows.
  *
- * <p>The world is closed: right joins left and bottom joins top, so the frame of a sprite that
+ * <p>The world is closed: right joins left and bottom joins top, so the bitmap of a sprite that
  * lies over an edge is painted on both sides.
  */
 final class CellGrid {
@@ -97,37 +97,23 @@ final class CellGrid {
     }
 
     /**
-     * Writes one frame of a sprite in the colour chosen for that frame when the
-     * sprite was built, with the whole intensity.
-     *
-     * @param sprite picture to stamp
-     * @param frame  frame of the sprite to paint
-     * @param left   column of the grid where the first column of the frame falls
-     * @param top    row of the grid where the first row of the frame falls
-     * @param fade   share of the intensity kept, from 0 (invisible) to {@link #MAX_INTENSITY}
-     */
-    void stamp(Sprite sprite, int frame, int left, int top, int fade) {
-        stamp(sprite, frame, left, top, sprite.colorOf(frame), fade);
-    }
-
-    /**
-     * Writes the colour and the intensity of one frame of a sprite over the cells its square
-     * covers, over the edges of the closed world as well: the part of a frame that falls past
+     * Writes the colour and the intensity of one bitmap of a sprite over the cells its square
+     * covers, over the edges of the closed world as well: the part of a bitmap that falls past
      * the right edge is painted on the left one, and the part past the bottom edge on the top
      * one, so a sprite ends up whole however close to an edge it lies.
      *
      * @param sprite picture to stamp
-     * @param frame  frame of the sprite to paint
-     * @param left   column of the grid where the first column of the frame falls
-     * @param top    row of the grid where the first row of the frame falls
+     * @param bitmap bitmap of the sprite to paint
+     * @param left   column of the grid where the first column of the bitmap falls
+     * @param top    row of the grid where the first row of the bitmap falls
      * @param color  colour the sprite paints, in BGRA
      * @param fade   share of the intensity kept, from 0 (invisible) to {@link #MAX_INTENSITY}
      */
-    void stamp(Sprite sprite, int frame, int left, int top, byte[] color, int fade) {
-        for (int row = 0; row < sprite.getHeight(frame); row++) {
+    void stamp(Sprite sprite, int bitmap, int left, int top, byte[] color, int fade) {
+        for (int row = 0; row < sprite.getHeight(bitmap); row++) {
             int cellY = wrap(top + row, rows());
-            for (int column = 0; column < sprite.getWidth(frame); column++) {
-                int intensity = sprite.getIntensity(frame, column, row) * fade / MAX_INTENSITY;
+            for (int column = 0; column < sprite.getWidth(bitmap); column++) {
+                int intensity = sprite.getIntensity(bitmap, column, row) * fade / MAX_INTENSITY;
                 if (intensity == 0) {
                     continue;
                 }

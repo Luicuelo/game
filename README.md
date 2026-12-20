@@ -39,9 +39,10 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
-| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor and a direction; `paint()` paints it |
-| `Sprite` | A picture of one or more frames, with per-direction frames, animation and a colour per frame |
-| `SpriteBuilder` | The game's pictures as text outlines (`#` solid, `*` 75%, `X` 50%, `x` 25%, `.` 15%); rotation of bodies and curves; `hull()` and `flame()` build the ship's sprites |
+| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction and the current frame of each sprite; `paint()` paints it |
+| `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
+| `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
+| `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
 | `Palette` | Named colours as packed RGB, shared by model and picture, no JavaFX dependency |
 | `Direction` | The eight grid directions, with turns and opposites |
 | `Images` | Loads images from the classpath; a missing file answers `null`, never throws |
@@ -50,6 +51,23 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `JavaFxSound` | Plays audio files from `/game/sounds/` through JavaFX `AudioClip` |
 | `Synthesizer` | Synthesizes tones (200–800 Hz), white-noise bursts and a sustained hiss on a Java Sound thread |
 | `GameSound` | Composes the two bridges behind the `Sound` interface |
+
+## How a sprite is turned
+
+A drawing has few cells, so turning it cell by cell would look rough.
+`SpriteBuilder` turns it on a finer canvas and then comes back to cells:
+
+1. **Rotate.** The canvas has 4 × 4 points per cell. For every point, the turn is
+   undone to find which cell of the drawing was there, and the point takes its
+   intensity. Going backwards, from the result to the drawing, leaves no gaps:
+   every point asks, so every point gets an answer.
+2. **Shrink.** The 16 points of each cell vote its intensity. If most of them are
+   empty, the cell is background, with a faint trace that softens the edge.
+   Otherwise the most voted intensity wins, and the points of the contour count
+   twice so that the outline stays closed.
+3. **Magnify.** Each cell is repeated `scale` times across and down.
+
+Bitmaps are built once, when the sprite is created; painting only copies them.
 
 ## Requirements
 
@@ -127,8 +145,9 @@ src/
         CellGrid.java      background, framebuffer, stamps, toroidal wrap
         Simulation.java    replaceable game model (a ship walking across the world)
         Model.java         a model: sprites, relative positions, anchor, direction
-        Sprite.java        frames, directions, animation, colour per frame
-        SpriteBuilder.java the game's pictures, outlines to frames, rotation
+        Sprite.java        frames, bitmaps per direction, colour per frame
+        Drawings.java      the game's pictures, drawn as text
+        SpriteBuilder.java turns the drawings into sprites
         Palette.java       named colours, no JavaFX dependency
         Direction.java     the eight grid directions
         Images.java        classpath image loading
@@ -146,14 +165,15 @@ build/                     compiled classes and resources (generated, not versio
 - Replace `Simulation`: `step(cells, iterations)` advances the simulation,
   `paint(cells)` paints what the world should show. The animation loop calls
   them through `WorldRenderer.step()` and `WorldRenderer.paint()`.
-- Define pictures as text outlines in `SpriteBuilder` and return them ready to
-  stamp, as `SpriteBuilder.hull()` and `SpriteBuilder.flame()` do: frames per
-  direction, a colour per frame. Assign frames to directions with
-  `Sprite.setFrameForDirection` and animate with `Sprite.nextFrame`.
+- Draw pictures as text in `Drawings` and add a method to `SpriteBuilder` that
+  returns them ready to stamp, as `hull(scale)` and `invader(kind, scale)` do:
+  call `spriteOf` with one drawing and one colour per frame, and the number of
+  directions: 8, 4, or 1 for a picture that never turns.
 - Compose each visible thing as a `Model`: its sprites, a relative position per
-  sprite and its direction; `place()`, `face()`, `show()` and `step()` set its
-  anchor, direction, visible sprites and animation, and `Model.paint()` stamps
-  every shown sprite in the frame of its direction, its relative position
+  sprite and its direction. `place()` and `move()` set its position, `face()` and
+  `aimAt()` its direction, `show()` its visible sprites, and `step()` turns it
+  towards its target and moves to the next frame. `Model.paint()` stamps
+  every shown sprite in the bitmap of its direction, its relative position
   turned with the model.
 - Load PNGs with `Images.load` and stamp them with `CellGrid.stampImage`;
   derive variants with `ImageOps` (mirrors, rotations, region copies).

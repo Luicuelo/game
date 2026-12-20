@@ -4,77 +4,74 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * A picture the world can draw: one or more frames, each frame a grid of intensities that says
- * which cells the picture covers and how strongly.
+ * A picture the world can draw, made of frames and stored as bitmaps. A frame is one still of
+ * its animation, as in a film. A bitmap is one stored grid of intensities, which says which
+ * cells the picture covers and how strongly: a frame already turned to one direction.
  *
- * <p>Its only state is which frame of the animation is current: where it is, which way it faces
- * and how faded it is belong to whoever uses it. A still picture is shared by every entity that
- * looks the same; an animation gets one instance per entity so that each one advances its own
- * frame.
+ * <p>The bitmaps of a direction are stored together, one per frame and in order, so the next
+ * frame is always the next bitmap. Every direction has the same number of frames. A picture
+ * that looks the same whichever way it faces marks no direction: all its bitmaps are frames.
+ * A bitmap has no colour of its own: each frame has one, the same in every direction.
+ *
+ * <p>It never changes once built, so all the models that look the same share one sprite. Where
+ * it is, which way it faces and which frame it shows belong to the {@link Model}.
  */
 final class Sprite {
 
     /**
-     * Frames as {@code frames[frame][x][y]}. Every value is the intensity of one cell from
+     * Bitmaps as {@code bitmaps[bitmap][x][y]}. Every value is the intensity of one cell from
      * 0 (the picture leaves it alone) to 255 (the cell is painted with the whole colour).
      */
-    private final int[][][] frames;
+    private final int[][][] bitmaps;
 
-    /** Colour each frame paints, in BGRA, chosen when the sprite was built. */
-    private final byte[][] colors;
+    /** Colour of each frame of the animation, so there are as many frames as colours. */
+    private final Palette[] colors;
 
-    /** Frame painted for each direction: all of them the first frame until told otherwise. */
-    private final Map<Direction, Integer> framesForDirection = new EnumMap<>(Direction.class);
-
-    /** Frames each direction has: one for a still picture, more for an animation. */
-    private final int framesPerDirection;
-
-    /** Frame of the animation painted among the ones of its direction, moving circularly. */
-    private int currentFrame;
+    /** First bitmap of each direction: bitmap 0 for all of them until told otherwise. */
+    private final Map<Direction, Integer> firstBitmapForDirection = new EnumMap<>(Direction.class);
 
     /**
-     * @param frames intensities of the picture, indexed frame, x, y
-     * @param colors colour of each frame, in BGRA, one entry per frame
+     * @param bitmaps intensities of the picture, indexed bitmap, x, y
+     * @param colors  colour of each frame
      */
-    Sprite(int[][][] frames, byte[][] colors) {
-        this.frames = frames;
+    Sprite(int[][][] bitmaps, Palette[] colors) {
+        this.bitmaps = bitmaps;
         this.colors = colors;
-        this.framesPerDirection = Math.max(1, frames.length / Direction.values().length);
         for (Direction direction : Direction.values()) {
-            framesForDirection.put(direction, 0);
+            firstBitmapForDirection.put(direction, 0);
         }
     }
 
-    /** Moves the animation to its next frame, going back to the first after the last one. */
-    void nextFrame() {
-        currentFrame = (currentFrame + 1) % framesPerDirection;
+    /** Frames of the animation: one for a still picture. */
+    int frameCount() {
+        return colors.length;
     }
 
-    /** Associates the first frame of a direction; {@link #frameOf} answers it from then on. */
-    void setFrameForDirection(Direction direction, int frame) {
-        framesForDirection.put(direction, frame);
+    /** Marks the first bitmap of a direction; {@link #bitmapOf} counts from it from then on. */
+    void setFirstBitmapForDirection(Direction direction, int bitmap) {
+        firstBitmapForDirection.put(direction, bitmap);
     }
 
-    /** Frame that paints the given direction, with the current frame of the animation. */
-    int frameOf(Direction direction) {
-        return framesForDirection.get(direction) + currentFrame;
+    /** Bitmap that paints a frame of the animation in the given direction. */
+    int bitmapOf(Direction direction, int frame) {
+        return firstBitmapForDirection.get(direction) + frame;
     }
 
-    int getWidth(int frame) {
-        return frames[frame].length;
+    int getWidth(int bitmap) {
+        return bitmaps[bitmap].length;
     }
 
-    int getHeight(int frame) {
-        return frames[frame][0].length;
+    int getHeight(int bitmap) {
+        return bitmaps[bitmap][0].length;
     }
 
-    /** Colour this frame paints, in BGRA, as chosen when the sprite was built. */
+    /** Colour of a frame of the animation, in BGRA. */
     byte[] colorOf(int frame) {
-        return colors[frame];
+        return colors[frame].getBytes();
     }
 
-    /** Intensity of one cell of one frame, between 0 and 255, as the picture was drawn. */
-    int getIntensity(int frame, int cellX, int cellY) {
-        return frames[frame][cellX][cellY];
+    /** Intensity of one cell of one bitmap, between 0 and 255, as the picture was drawn. */
+    int getIntensity(int bitmap, int cellX, int cellY) {
+        return bitmaps[bitmap][cellX][cellY];
     }
 }
