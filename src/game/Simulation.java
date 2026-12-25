@@ -5,6 +5,10 @@ import java.util.Set;
 
 import javafx.scene.input.KeyCode;
 
+import game.Sound.Instrument;
+import game.Sound.Note;
+import game.Sound.Tune;
+
 /**
  * Replaceable example: a ship walks horizontally across the closed world and
  * shows its flame while a thrust key is held. The pictures are built at start
@@ -13,10 +17,19 @@ import javafx.scene.input.KeyCode;
  * decided. Above it an invader walks to the right for ever.
  */
 final class Simulation {
-    /** Ticks the ship waits between one step and the next. */
+    /**
+     * Cells of a bitmap per cell of a drawing: one leaves every sprite at the size of its own
+     * text drawing, two doubles them all, each in proportion to its drawing.
+     */
+    private static final int SCALE = 2;
+    /** Ticks between one move of the ship and the next with the thruster off. */
     private static final int TICKS_PER_MOVE = 5;
-    /** Loudness of the thruster hiss while a thrust key burns. */
-    private static final double THRUST_NOISE_VOLUME = 0.5;
+    /** The same with the thruster on, once it has reached its full speed. */
+    private static final int TICKS_PER_MOVE_THRUSTING = 1;
+    /** Ticks the ship takes to turn one eighth or to change speed: the higher, the heavier. */
+    private static final int INERTIA = 6;
+    /** Pitch of the hiss of the thruster: the higher, the sharper. */
+    private static final double ENGINE_HZ = 1500;
     /** Index of the flame among the sprites of the ship model. */
     private static final int FLAME = 1;
     /**
@@ -24,17 +37,14 @@ final class Simulation {
      * the hull's drawing: the flame hangs one hull below it.
      */
     private static final int FLAME_DISTANCE = 13;
-    /**
-     * Cells of a bitmap per cell of a drawing: one leaves every sprite at the size of its own
-     * text drawing, two doubles them all, each in proportion to its drawing.
-     */
-    private static final int SCALE = 1;
     /** Kind of the invader on show: the horned one. */
     private static final int INVADER_KIND = 0;
-    /** Ticks the invader waits between one step and the next. */
-    private static final int INVADER_TICKS_PER_STEP = 10;
-    /** Cells the invader advances in one step. */
-    private static final int INVADER_STEP = 4 * SCALE;
+    /** Ticks between one move of the invader and the next. */
+    private static final int INVADER_TICKS_PER_MOVE = 10;
+    /** Cells the invader advances in one move. */
+    private static final int INVADER_CELLS_PER_MOVE = 4 * SCALE;
+    /** Length of each note of the march: four frames of the arcade machine. */
+    private static final int MARCH_NOTE_MS = 67;
 
     private final Sprite hull;
     private final Sprite flame;
@@ -42,13 +52,15 @@ final class Simulation {
     private final Model invader;
     private final Sound sound;
     private final Set<KeyCode> keys = EnumSet.noneOf(KeyCode.class);
-    /** Ticks since the last step of the invader. */
-    private int invaderTicks;
+    /**
+     * The march of the invaders, one note per step. The notes are those of the 1978 arcade
+     * machine, which was a little out of tune, put in tune and one octave lower.
+     */
+    private final Tune march = new Tune(Instrument.MARCH, MARCH_NOTE_MS,
+            Note.D.hz(1), Note.C.hz(1), Note.B.hz(0), Note.A_SHARP.hz(0));
     private int mouseColumn;
     private int mouseRow;
     private boolean mouseKnown;
-    /** Credit towards the next step; thrusting earns it twice as fast. */
-    private int moveCredit;
 
     Simulation(Sound sound) {
         this.sound = sound;
@@ -56,61 +68,57 @@ final class Simulation {
         flame = SpriteBuilder.flame(SCALE);
         ship = new Model(
                 new Sprite[] {hull, flame},
-                new int[][] {{0, 0}, {0, FLAME_DISTANCE * SCALE}});
+                new int[][] {{0, 0}, {0, FLAME_DISTANCE * SCALE}},
+                TICKS_PER_MOVE, 1, INERTIA);
         ship.face(Direction.E);
         invader = new Model(
                 new Sprite[] {SpriteBuilder.invader(INVADER_KIND, SCALE)},
-                new int[][] {{0, 0}});
+                new int[][] {{0, 0}},
+                INVADER_TICKS_PER_MOVE, INVADER_CELLS_PER_MOVE, 1);
+        invader.face(Direction.E);
     }
 
     void initialize(CellGrid cells) {
         cells.fill(Palette.BACKGROUND.getIndex());
-        sound.stopNoise();
+        sound.stopAll();
         ship.place(0, cells.rows() / 2);
         invader.place(0, cells.rows() / 6);
     }
 
     void step(CellGrid cells, long iterations) {
-        stepInvader(cells);
-        // The hiss is a state re-asserted every tick, so releasing the key, a
-        // pause or a reset resynchronise it without extra events.
+        stepInvader(cells, iterations);
+        stepShip(cells, iterations);
+    }
+
+    /** What the player does becomes what the ship wants; the ship gets there at its own pace. */
+    private void stepShip(CellGrid cells, long iterations) {
         boolean thrusting = thrusting();
         ship.show(FLAME, thrusting);
-        // The ship follows the mouse: it aims at it and turns one eighth per tick.
+        ship.setTargetTicksPerMove(thrusting ? TICKS_PER_MOVE_THRUSTING : TICKS_PER_MOVE);
         if (mouseKnown) {
             ship.aimAt(mouseColumn, mouseRow);
         }
-        ship.step();
-        if (thrusting) {
-            sound.startNoise(THRUST_NOISE_VOLUME);
-        } else {
-            sound.stopNoise();
-        }
-        // One credit per tick, two while thrusting: the ship advances twice as fast.
-        moveCredit += thrusting ? 2 : 1;
-        if (moveCredit < TICKS_PER_MOVE) {
-            return;
-        }
-        moveCredit -= TICKS_PER_MOVE;
-        // The ship advances in the direction it faces, wrapping round the closed world.
-        Direction direction = ship.direction();
-        if (ship.move(direction.dx(), direction.dy(), cells)) {
-            sound.play("drop.wav");    // the ship crossed an edge of the closed world
-        }
+        ship.step(cells, iterations);
+        soundEngine(thrusting);
     }
 
     /**
-     * The invader advances to the right and changes frame at every step; past the right edge it
-     * comes back in on the left.
+     * The hiss is a state re-asserted every tick, so releasing the key, a pause or a reset
+     * resynchronise it without extra events.
      */
-    private void stepInvader(CellGrid cells) {
-        invaderTicks++;
-        if (invaderTicks < INVADER_TICKS_PER_STEP) {
-            return;
+    private void soundEngine(boolean thrusting) {
+        if (thrusting) {
+            sound.start(Instrument.ENGINE, ENGINE_HZ);
+        } else {
+            sound.stop(Instrument.ENGINE);
         }
-        invaderTicks = 0;
-        invader.move(INVADER_STEP, 0, cells);
-        invader.step();
+    }
+
+    /** Every time the invader moves, it sounds. */
+    private void stepInvader(CellGrid cells, long iterations) {
+        if (invader.step(cells, iterations)) {
+            march.playNext(sound);
+        }
     }
 
     /** Keys held down right now; the shell only forwards the events. */

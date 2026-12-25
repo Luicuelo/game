@@ -1,10 +1,10 @@
 package game;
 
+import java.net.URL;
 import java.util.Map;
 
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
-import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
@@ -17,7 +17,7 @@ import javafx.stage.Stage;
 public class Game extends Application {
     private static final int DEFAULT_WIDTH = 800;
     private static final int DEFAULT_HEIGHT = 600;
-    private static final int DEFAULT_CELL_SIZE = 4;
+    private static final int DEFAULT_CELL_SIZE = 2;
     private static final long MAX_FRAME_BYTES = 128L * 1024 * 1024;
     /** Simulation ticks that must elapse before the screen is painted again. */
     private static final int TICKS_PER_PAINT = 1;
@@ -65,7 +65,7 @@ public class Game extends Application {
         iterationLabel = new Label();
         startButton.setOnAction(event -> startAnimation());
         pauseButton.setOnAction(event -> pauseAnimation());
-        iterationButton.setOnAction(event -> advance(iterations));
+        iterationButton.setOnAction(event -> advance());
         resetButton.setOnAction(event -> resetWorld());
         // Arrow keys are game keys: a focused button would swallow UP for focus
         // traversal before the scene handler ever sees it.
@@ -73,8 +73,8 @@ public class Game extends Application {
             button.setFocusTraversable(false);
         }
 
-        HBox toolbar = new HBox(6, startButton, pauseButton, iterationButton, resetButton, iterationLabel);
-        toolbar.setPadding(new Insets(4, 8, 4, 8));
+        HBox toolbar = new HBox(startButton, pauseButton, iterationButton, resetButton, iterationLabel);
+        toolbar.getStyleClass().add("toolbar");
         BorderPane root = new BorderPane();
         root.setCenter(canvas);
         root.setBottom(toolbar);
@@ -89,8 +89,7 @@ public class Game extends Application {
                 try {
                     int ticks = frameTimer.ticksFor(now);
                     for (int i = 0; i < ticks; i++) {
-                        renderer.step(iterations);
-                        iterations++;
+                        tick();
                     }
                     ticksSincePaint += ticks;
                     if (ticksSincePaint >= TICKS_PER_PAINT) {
@@ -107,12 +106,23 @@ public class Game extends Application {
         updateControls();
         stage.setTitle("Game");
         Scene scene = new Scene(root);
+        applyStyle(scene);
         // The shell only forwards the events; which key means what is the model's business.
         scene.setOnKeyPressed(event -> renderer.keyPressed(event.getCode()));
         scene.setOnKeyReleased(event -> renderer.keyReleased(event.getCode()));
         stage.setScene(scene);
         stage.setResizable(false);
         stage.show();
+    }
+
+    /** Loads the look of the toolbar; without the file the game runs with the standard one. */
+    private static void applyStyle(Scene scene) {
+        URL style = Game.class.getResource("game.css");
+        if (style == null) {
+            System.err.println("Warning: game.css not found on the classpath");
+            return;
+        }
+        scene.getStylesheets().add(style.toExternalForm());
     }
 
     private static int positiveParameter(Map<String, String> parameters, String name, int fallback) {
@@ -142,18 +152,23 @@ public class Game extends Application {
 
     private void pauseAnimation() {
         animationTimer.stop();
-        sound.stopNoise();      // the sustain belongs to the running loop
+        sound.stopAll();      // the held notes belong to the running loop
         running = false;
         updateControls();
     }
 
-    /** One manual iteration: a single tick followed by its picture. */
-    private void advance(long tick) {
-        renderer.step(tick);
+    /** One simulation tick, and its count. */
+    private void tick() {
+        renderer.step(iterations);
         iterations++;
+    }
+
+    /** One manual iteration: a single tick followed by its picture. */
+    private void advance() {
+        tick();
         renderer.paint();
         iterationLabel.setText("Iteration: " + iterations);
-        sound.stopNoise();      // a manual tick must not leave the hiss running while paused
+        sound.stopAll();      // a manual tick must not leave the hiss running while paused
     }
 
     /** Throws the world away and starts the simulation over from the beginning. */

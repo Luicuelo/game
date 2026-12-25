@@ -5,8 +5,8 @@ import java.util.Arrays;
 /**
  * A model of the world: n sprites, each at a position relative to the model's anchor, and one
  * direction shared by all of them. The sprites are fixed pictures that several models can share;
- * everything that changes is kept here: the anchor, the direction, and which frame each sprite
- * shows.
+ * everything that changes is kept here: the anchor, the direction, the speed, and which frame each
+ * sprite shows.
  *
  * <p>The relative positions are given for a model facing north; turning the model turns the
  * bitmap and the relative position of every sprite. The turned positions of the eight directions
@@ -24,14 +24,30 @@ final class Model {
     private int column;
     private int row;
     private Direction direction = Direction.N;
-    /** Direction the model wants to face; it turns one eighth towards it per step. */
+    /** Direction the model wants to face; {@link #step} takes it there. */
     private Direction targetDirection = Direction.N;
+    /** Ticks between one move and the next at the normal speed, the slowest one. */
+    private final int baseTicksPerMove;
+    /** The same at the current speed: the fewer, the faster, down to 1. */
+    private int ticksPerMove;
+    /** Ticks between moves that the model wants to reach; {@link #step} takes it there. */
+    private int targetTicksPerMove;
+    /** Whether the speed may change at the next move. */
+    private boolean speedChangeDue;
+    /** Ticks it takes to turn one eighth or to change speed: the higher, the heavier it feels. */
+    private final int inertia;
+    /** Cells the anchor advances in one move. */
+    private final int cellsPerMove;
 
     /**
-     * @param sprites   sprites of the model
-     * @param positions one relative position {@code {x, y}} per sprite, facing north
+     * @param sprites      sprites of the model
+     * @param positions    one relative position {@code {x, y}} per sprite, facing north
+     * @param ticksPerMove ticks between one move and the next at the normal speed
+     * @param cellsPerMove cells it advances in one move
+     * @param inertia      ticks it takes to turn one eighth or to change speed
      */
-    Model(Sprite[] sprites, int[][] positions) {
+    Model(Sprite[] sprites, int[][] positions, int ticksPerMove, int cellsPerMove,
+            int inertia) {
         if (sprites.length != positions.length) {
             throw new IllegalArgumentException("There must be one position per sprite");
         }
@@ -40,6 +56,11 @@ final class Model {
         shown = new boolean[sprites.length];
         Arrays.fill(shown, true);
         currentFrames = new int[sprites.length];
+        baseTicksPerMove = ticksPerMove;
+        this.ticksPerMove = ticksPerMove;
+        targetTicksPerMove = ticksPerMove;
+        this.cellsPerMove = cellsPerMove;
+        this.inertia = inertia;
     }
 
     /** The relative positions turned to each of the eight directions, north first. */
@@ -64,19 +85,42 @@ final class Model {
         this.row = row;
     }
 
+    /** Sets the speed the model wants to reach: the fewer ticks between moves, the faster. */
+    void setTargetTicksPerMove(int ticks) {
+        targetTicksPerMove = ticks;
+    }
+
     /**
-     * Moves the anchor over the closed world: past one edge it comes back in on the opposite one.
+     * One tick of the model: it turns, moves, changes frame and changes speed, each thing when it
+     * is time for it.
      *
-     * @param dx cells to the right, negative to the left
-     * @param dy cells down, negative up
-     * @return whether the anchor crossed an edge
+     * <p>The speed only changes at a move. When the model slows down its lead loses one cell, and
+     * the one that the anchor advances makes up for it: the picture never goes backwards.
+     *
+     * @param iterations ticks taken so far
+     * @return whether the model has moved
      */
-    boolean move(int dx, int dy, CellGrid cells) {
-        int nextColumn = column + dx;
-        int nextRow = row + dy;
-        column = Math.floorMod(nextColumn, cells.columns());
-        row = Math.floorMod(nextRow, cells.rows());
-        return column != nextColumn || row != nextRow;
+    boolean step(CellGrid cells, long iterations) {
+        if (iterations % inertia == 0) {
+            turn();
+            speedChangeDue = true;
+        }
+        if (iterations % ticksPerMove != 0) {
+            return false;
+        }
+        move(direction.dx() * cellsPerMove, direction.dy() * cellsPerMove, cells);
+        animate();
+        if (speedChangeDue) {
+            ticksPerMove += Integer.signum(targetTicksPerMove - ticksPerMove);
+            speedChangeDue = false;
+        }
+        return true;
+    }
+
+    /** Moves the anchor over the closed world: past one edge it comes back in on the opposite one. */
+    private void move(int dx, int dy, CellGrid cells) {
+        column = Math.floorMod(column + dx, cells.columns());
+        row = Math.floorMod(row + dy, cells.rows());
     }
 
     /** Turns the model at once, so every sprite takes the bitmap and offset of the new direction. */
@@ -108,13 +152,22 @@ final class Model {
         return directions[Math.floorMod(index, directions.length)];
     }
 
-    /** Sets the direction the model wants to face: towards the given cell. */
-    void aimAt(int x, int y) {
-        targetDirection = directionTowards(x, y);
+    /** Cells from the anchor to the given cell, in a straight line. */
+    double distanceTo(int x, int y) {
+        return Math.hypot(x - column, y - row);
     }
 
-    /** Turns one eighth towards the target direction, the short way round. */
-    private void turnTowardsTarget() {
+    /**
+     * Sets the direction the model wants to face: towards the given cell. When the cell is under
+     * the model it goes straight on; otherwise it would turn for ever about it.
+     */
+    void aimAt(int x, int y) {
+        int radius = sprites[0].getWidth(0) / 2;
+        targetDirection = distanceTo(x, y) > radius ? directionTowards(x, y) : direction;
+    }
+
+    /** Turns one eighth towards the direction it wants to face, the short way round. */
+    private void turn() {
         int diff = Math.floorMod(targetDirection.ordinal() - direction.ordinal(),
                 Direction.values().length);
         if (diff == 0) {
@@ -129,21 +182,45 @@ final class Model {
         this.shown[sprite] = shown;
     }
 
-    /**
-     * One step of the model: it turns one eighth towards the direction it wants to face, and
-     * every sprite moves to its next frame, going back to the first after the last one.
-     */
-    void step() {
-        turnTowardsTarget();
+    /** Moves every sprite to its next frame, going back to the first after the last one. */
+    private void animate() {
         for (int i = 0; i < sprites.length; i++) {
             currentFrames[i] = (currentFrames[i] + 1) % sprites[i].frameCount();
         }
     }
 
     /**
+     * Cells the model is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
+     * speed, and one more for each tick that its moves have come closer.
+     */
+    private int lead() {
+        return baseTicksPerMove + 1 - ticksPerMove;
+    }
+
+    /** Column where the model is seen: its anchor plus the lead. */
+    int paintedColumn() {
+        return column + leadAlong(direction.dx());
+    }
+
+    /** Row where the model is seen: its anchor plus the lead. */
+    int paintedRow() {
+        return row + leadAlong(direction.dy());
+    }
+
+    /**
+     * The part of the lead that goes along one axis: all of it when facing straight, and the
+     * lead by the cosine of 45 degrees on a diagonal, where it is shared between both axes.
+     *
+     * @param axis how much the direction moves along the axis: -1, 0 or 1
+     */
+    private int leadAlong(int axis) {
+        return (int) Math.round(axis * lead() / Math.hypot(direction.dx(), direction.dy()));
+    }
+
+    /**
      * Paints the model: every shown sprite in its current frame and the model's direction,
-     * centred on its relative position turned with the model. Painting changes nothing in the
-     * model.
+     * centred on its relative position turned with the model. The anchor is taken where the lead
+     * puts it. Painting changes nothing in the model.
      */
     void paint(CellGrid cells) {
         int[][] offsets = positions[direction.ordinal()];
@@ -154,8 +231,8 @@ final class Model {
             Sprite sprite = sprites[i];
             int frame = currentFrames[i];
             int bitmap = sprite.bitmapOf(direction, frame);
-            cells.stamp(sprite, bitmap, column + offsets[i][0] - sprite.getWidth(bitmap) / 2,
-                    row + offsets[i][1] - sprite.getHeight(bitmap) / 2,
+            cells.stamp(sprite, bitmap, paintedColumn() + offsets[i][0] - sprite.getWidth(bitmap) / 2,
+                    paintedRow() + offsets[i][1] - sprite.getHeight(bitmap) / 2,
                     sprite.colorOf(frame), CellGrid.MAX_INTENSITY);
         }
     }

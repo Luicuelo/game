@@ -39,18 +39,20 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
-| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction and the current frame of each sprite; `paint()` paints it |
+| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; `step()` moves it when it is its turn and `paint()` paints it |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
 | `Palette` | Named colours as packed RGB, shared by model and picture, no JavaFX dependency |
 | `Direction` | The eight grid directions, with turns and opposites |
-| `Images` | Loads images from the classpath; a missing file answers `null`, never throws |
-| `ImageOps` | Mirrors, quarter-turn rotations and region copies, as plain pixel loops |
-| `Sound` | The audio contract the rules see: clips, tones, noise, `SILENT` |
-| `JavaFxSound` | Plays audio files from `/game/sounds/` through JavaFX `AudioClip` |
-| `Synthesizer` | Synthesizes tones (200–800 Hz), white-noise bursts and a sustained hiss on a Java Sound thread |
-| `GameSound` | Composes the two bridges behind the `Sound` interface |
+| `Images` | Loads images from the classpath; a missing file answers `null`, never throws. Also mirrors, quarter-turn rotations and region copies, as plain pixel loops |
+| `Sound` | The audio contract the rules see: clips, notes, `SILENT` |
+| `Sound.Instrument` | How a sound is: one of the four waves of the SID and its envelope (attack, decay, sustain, release) |
+| `Sound.Note` | The twelve notes and their frequency in each octave: `Note.A.hz(4)` is 440 Hz |
+| `Sound.Tune` | Notes for one instrument, played one at each call, over and over: the march of the invaders |
+| `Synthesizer` | Plays instruments on an emulated SID, the sound chip of the Commodore 64, with three voices at the same time |
+| `GameSound` | Implements `Sound`: plays the audio files from `/game/sounds/` through JavaFX, and leaves the instruments to `Synthesizer` |
+| `resid` (package) | reSID, the emulator of the SID; see [Credits](#credits) |
 
 ## How a sprite is turned
 
@@ -89,20 +91,22 @@ its full path.
 Windows (PowerShell):
 
 ```powershell
-javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\game\*.java
+javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\game\*.java src\resid\*.java
 Copy-Item -Recurse src\game\sounds build\game\sounds
+Copy-Item src\game\game.css build\game
 ```
 
 Linux (bash):
 
 ```bash
-javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/game/*.java
+javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/game/*.java src/resid/*.java
 cp -r src/game/sounds build/game/
+cp src/game/game.css build/game/
 ```
 
 The classes are written to `build/`. `javac` does not copy resources, so the
-`sounds` folder is copied next to the classes: the audio loader reads it from
-the classpath. Put your own images in `src/game/images/` and copy that folder
+`sounds` folder and `game.css`, the look of the toolbar, are copied next to the
+classes: the game reads them from the classpath. Put your own images in `src/game/images/` and copy that folder
 the same way.
 
 ## Run
@@ -144,19 +148,19 @@ src/
         WorldRenderer.java frame upload and drawing helpers
         CellGrid.java      background, framebuffer, stamps, toroidal wrap
         Simulation.java    replaceable game model (a ship walking across the world)
-        Model.java         a model: sprites, relative positions, anchor, direction
+        Model.java         a model: sprites, relative positions, anchor, direction, speed
         Sprite.java        frames, bitmaps per direction, colour per frame
         Drawings.java      the game's pictures, drawn as text
         SpriteBuilder.java turns the drawings into sprites
         Palette.java       named colours, no JavaFX dependency
         Direction.java     the eight grid directions
-        Images.java        classpath image loading
-        ImageOps.java      mirrors, rotations, region copies
-        Sound.java         the audio contract
-        JavaFxSound.java   audio files through JavaFX
-        Synthesizer.java   tones and noise through the Java Sound API
-        GameSound.java     composes both audio bridges
+        Images.java        image loading, mirrors, rotations, region copies
+        Sound.java         the audio contract, with its instruments, notes and tunes
+        Synthesizer.java   plays the instruments on the SID
+        GameSound.java     audio files through JavaFX, the rest to Synthesizer
+        game.css           look of the toolbar
         sounds/            audio files (.wav)
+    resid/                 emulator of the SID chip, unchanged
 build/                     compiled classes and resources (generated, not versioned)
 ```
 
@@ -170,21 +174,41 @@ build/                     compiled classes and resources (generated, not versio
   call `spriteOf` with one drawing and one colour per frame, and the number of
   directions: 8, 4, or 1 for a picture that never turns.
 - Compose each visible thing as a `Model`: its sprites, a relative position per
-  sprite and its direction. `place()` and `move()` set its position, `face()` and
-  `aimAt()` its direction, `show()` its visible sprites, and `step()` turns it
-  towards its target and moves to the next frame. `Model.paint()` stamps
+  sprite, the ticks between one move and the next, the cells of each move and its
+  inertia, the ticks it takes to turn one eighth or to change speed. The rules say
+  what the model wants, `aimAt()` for its direction and `setTargetTicksPerMove()`
+  for its speed, and call `step()` on every tick: the model turns, moves, changes
+  frame and changes speed when it is time for it, and answers whether it moved.
+  The faster it goes, the further ahead of its anchor it is painted. `place()` sets
+  its position at once, `face()` its direction and `show()` its visible sprites. `Model.paint()` stamps
   every shown sprite in the bitmap of its direction, its relative position
   turned with the model.
 - Load PNGs with `Images.load` and stamp them with `CellGrid.stampImage`;
-  derive variants with `ImageOps` (mirrors, rotations, region copies).
-- Play sounds from the rules through the `Sound` field: `play("file.wav")`,
-  `playTone(pitch)` with pitch in [0, 1], `playNoise(ms, volume)` for a decaying
-  burst, `startNoise(volume)` / `stopNoise()` for a sustained hiss. Pass
-  `Sound.SILENT` to run without audio.
+  derive variants with its other methods (mirrors, rotations, region copies).
+- Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
+  audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it, and `start(instrument, hz)`
+  / `stop(instrument)` for one that lasts. Pass `Sound.SILENT` to run without
+  audio.
+- Make a new sound by adding a line to `Sound.Instrument`: a wave and four numbers from
+  0 to 15.
 - Add colours to `Palette` and use their indices in the background and the
   drawing helpers.
 - Adjust `TICK_NANOS` in `Game.FrameTimer` to change the simulation speed.
 
+## Credits
+
+The sound chip is **reSID**, an emulator of the MOS 6581 SID of the Commodore 64,
+written by Dag Lem and ported to Java by Ken Händel, with work by Antti Lankila.
+It is the `resid` package of [JaC64](https://github.com/catseye/JaC64), included
+here unchanged in `src/resid`.
+
 ## License
 
-Released under the MIT License. See [LICENSE](LICENSE).
+Copyright (C) 2026 Luicuelo
+
+This program is free software; you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation; either version 2 of the License, or (at your option) any later
+version. It comes without any warranty. See [LICENSE](LICENSE).
+
+reSID is copyright (C) 1999-2004 Dag Lem, under the same license.

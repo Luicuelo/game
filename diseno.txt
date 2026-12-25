@@ -166,8 +166,7 @@ Ejemplo con la llama, que tiene 2 frames, mirando al este:
 Si gira al sur, que empieza en el 8, pasa al 8 o al 9. Cambia la dirección y se
 conserva el frame.
 
-Model.step() hace dos cosas: gira el modelo un octavo de vuelta hacia donde quiere mirar
-(si no está ya) y avanza la animación de todos sus sprites:
+Cada vez que el modelo se mueve, avanza la animación de todos sus sprites:
 
   currentFrames[i] = (currentFrames[i] + 1) % sprites[i].frameCount()
 
@@ -318,8 +317,8 @@ las celdas más grandes.
 Los bitmaps se calculan una sola vez, al crear el sprite. Durante el juego no se gira
 nada: solo se elige uno y se copia.
 
-Pintar no cambia nada en el modelo: moverse, girar y animarse se hacen en step() y
-move(). Así el juego va igual aunque la pantalla pinte más o menos veces.
+Pintar no cambia nada en el modelo: moverse, girar y animarse se hacen aparte, en
+step(). Así el juego va igual aunque la pantalla pinte más o menos veces.
 
   1. Model pide al sprite el bitmap de su dirección y su frame:
      bitmapOf(direction, frame)
@@ -327,6 +326,8 @@ move(). Así el juego va igual aunque la pantalla pinte más o menos veces.
   2. Lo coloca por su centro, restando la mitad de su tamaño:
      6 celdas si mide 13, 9 si mide 19. La celda central cae siempre en el mismo
      sitio, y por eso la nave gira sobre sí misma aunque cambie el tamaño.
+     Cuanto más rápido va el modelo, más celdas por delante del ancla se pinta ese
+     centro, para dar sensación de velocidad. El ancla no se mueve.
 
   3. stamp recorre el bitmap y aplica cada intensidad al color del frame actual:
 
@@ -367,8 +368,8 @@ En SpriteBuilder:
   }
 
 Después, en Simulation, se crea el sprite una vez y un Model por cada ovni que haya en
-pantalla. Cada modelo se coloca con place(), se mueve con move() y se pinta con paint().
-Si tiene varios frames, step() avanza la animación.
+pantalla. Cada modelo se coloca con place(), avanza con step() y se pinta con paint().
+Si tiene varios frames, step() también avanza la animación.
 
 Consejos:
 
@@ -378,9 +379,8 @@ Consejos:
     central, y el dibujo salta una celda al cambiar de dirección.
   - Si va a girar, los detalles de una sola celda (ojos, antenas, ventanillas) se
     pierden o se rompen en diagonal. Mejor de dos celdas.
-  - step() cambia de frame cada vez que se llama. En cada tick son 60 veces por
-    segundo: bien para una llama, demasiado para un invasor, que solo lo hace al
-    dar un paso.
+  - El frame cambia cada vez que el modelo se mueve. Cuanto más rápido va, más rápida
+    es su animación.
 
 
 10. POR QUÉ SE HIZO ASÍ

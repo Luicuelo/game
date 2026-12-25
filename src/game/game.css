@@ -1,0 +1,44 @@
+/* The toolbar under the world: black like it, with flat, capsule-shaped buttons. */
+
+.root {
+    -fx-background-color: black;
+    -light: #d8d8d8;
+}
+
+.toolbar {
+    -fx-background-color: black;
+    -fx-padding: 8 12 10 12;
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+}
+
+.toolbar .label {
+    -fx-text-fill: -light;
+}
+
+.toolbar .button {
+    -fx-background-color: black;
+    -fx-text-fill: -light;
+    -fx-border-color: -light;
+    -fx-border-width: 1;
+    /* A radius larger than half the height rounds both ends completely. */
+    -fx-border-radius: 20;
+    -fx-background-radius: 20;
+    -fx-padding: 4 16 4 16;
+    -fx-cursor: hand;
+}
+
+.toolbar .button:hover {
+    -fx-background-color: #333333;
+    -fx-text-fill: white;
+    -fx-border-color: white;
+}
+
+.toolbar .button:pressed {
+    -fx-background-color: -light;
+    -fx-text-fill: black;
+}
+
+.toolbar .button:disabled {
+    -fx-opacity: 0.35;
+}
