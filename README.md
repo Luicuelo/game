@@ -39,7 +39,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
-| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; `step()` moves it when it is its turn and `paint()` paints it |
+| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; `step()` moves it when it is its turn, `paint()` paints it and `collisions()` tells which others it touches |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -180,7 +180,9 @@ build/                     compiled classes and resources (generated, not versio
   for its speed, and call `step()` on every tick: the model turns, moves, changes
   frame and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
-  its position at once, `face()` its direction and `show()` its visible sprites. `Model.paint()` stamps
+  its position at once, `face()` its direction and `show()` its visible sprites.
+  `collisions(models, cells)` answers which models of a list it touches: rectangles
+  first, then cell by cell. `setSolid()` leaves a sprite out, such as a flame. `Model.paint()` stamps
   every shown sprite in the bitmap of its direction, its relative position
   turned with the model.
 - Load PNGs with `Images.load` and stamp them with `CellGrid.stampImage`;

@@ -1,6 +1,8 @@
 package game;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * A model of the world: n sprites, each at a position relative to the model's anchor, and one
@@ -18,6 +20,8 @@ final class Model {
     private final int[][][] positions;
     /** Whether each sprite is painted. */
     private final boolean[] shown;
+    /** Whether each sprite collides, while it is shown. */
+    private final boolean[] solid;
     /** Current frame of the animation of each sprite. */
     private final int[] currentFrames;
     /** Anchor of the model in the grid. */
@@ -55,6 +59,8 @@ final class Model {
         this.positions = turnedPositions(positions);
         shown = new boolean[sprites.length];
         Arrays.fill(shown, true);
+        solid = new boolean[sprites.length];
+        Arrays.fill(solid, true);
         currentFrames = new int[sprites.length];
         baseTicksPerMove = ticksPerMove;
         this.ticksPerMove = ticksPerMove;
@@ -182,6 +188,11 @@ final class Model {
         this.shown[sprite] = shown;
     }
 
+    /** Makes one sprite of the model collide or not. All of them do unless told otherwise. */
+    void setSolid(int sprite, boolean solid) {
+        this.solid[sprite] = solid;
+    }
+
     /** Moves every sprite to its next frame, going back to the first after the last one. */
     private void animate() {
         for (int i = 0; i < sprites.length; i++) {
@@ -223,17 +234,110 @@ final class Model {
      * puts it. Painting changes nothing in the model.
      */
     void paint(CellGrid cells) {
-        int[][] offsets = positions[direction.ordinal()];
         for (int i = 0; i < sprites.length; i++) {
             if (!shown[i]) {
                 continue;
             }
-            Sprite sprite = sprites[i];
-            int frame = currentFrames[i];
-            int bitmap = sprite.bitmapOf(direction, frame);
-            cells.stamp(sprite, bitmap, paintedColumn() + offsets[i][0] - sprite.getWidth(bitmap) / 2,
-                    paintedRow() + offsets[i][1] - sprite.getHeight(bitmap) / 2,
-                    sprite.colorOf(frame), CellGrid.MAX_INTENSITY);
+            cells.stamp(sprites[i], bitmap(i), left(i), top(i),
+                    sprites[i].colorOf(currentFrames[i]), CellGrid.MAX_INTENSITY);
         }
+    }
+
+    /** Bitmap that one sprite shows now. */
+    private int bitmap(int sprite) {
+        return sprites[sprite].bitmapOf(direction, currentFrames[sprite]);
+    }
+
+    /** Column where the bitmap of one sprite starts, so that its centre falls in its place. */
+    private int left(int sprite) {
+        return paintedColumn() + positions[direction.ordinal()][sprite][0] - width(sprite) / 2;
+    }
+
+    /** Row where the bitmap of one sprite starts, so that its centre falls in its place. */
+    private int top(int sprite) {
+        return paintedRow() + positions[direction.ordinal()][sprite][1] - height(sprite) / 2;
+    }
+
+    private int width(int sprite) {
+        return sprites[sprite].getWidth(bitmap(sprite));
+    }
+
+    private int height(int sprite) {
+        return sprites[sprite].getHeight(bitmap(sprite));
+    }
+
+    /**
+     * The models of the list that this one touches now, itself apart. The rectangles go first:
+     * they are quick to compare and leave very few models to look at cell by cell.
+     */
+    List<Model> collisions(List<Model> models, CellGrid cells) {
+        List<Model> touched = new ArrayList<>();
+        for (Model other : models) {
+            if (other != this && isNear(other, cells) && touches(other, cells)) {
+                touched.add(other);
+            }
+        }
+        return touched;
+    }
+
+    /** Whether the rectangle of a sprite of this model overlaps that of one of the other. */
+    boolean isNear(Model other, CellGrid cells) {
+        for (int i = 0; i < sprites.length; i++) {
+            for (int j = 0; j < other.sprites.length; j++) {
+                if (collides(i) && other.collides(j) && spritesNear(i, other, j, cells)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether this model and the other paint the same cell. */
+    boolean touches(Model other, CellGrid cells) {
+        for (int i = 0; i < sprites.length; i++) {
+            for (int j = 0; j < other.sprites.length; j++) {
+                if (collides(i) && other.collides(j) && spritesTouch(i, other, j, cells)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** A hidden sprite never collides. */
+    private boolean collides(int sprite) {
+        return shown[sprite] && solid[sprite];
+    }
+
+    private boolean spritesNear(int mine, Model other, int theirs, CellGrid cells) {
+        int dx = shortWay(left(mine), other.left(theirs), cells.columns());
+        int dy = shortWay(top(mine), other.top(theirs), cells.rows());
+        return dx < width(mine) && dx + other.width(theirs) > 0
+                && dy < height(mine) && dy + other.height(theirs) > 0;
+    }
+
+    /** Looks only at the cells that both rectangles share, counted from the corner of mine. */
+    private boolean spritesTouch(int mine, Model other, int theirs, CellGrid cells) {
+        int dx = shortWay(left(mine), other.left(theirs), cells.columns());
+        int dy = shortWay(top(mine), other.top(theirs), cells.rows());
+        int right = Math.min(width(mine), dx + other.width(theirs));
+        int bottom = Math.min(height(mine), dy + other.height(theirs));
+        for (int y = Math.max(0, dy); y < bottom; y++) {
+            for (int x = Math.max(0, dx); x < right; x++) {
+                if (sprites[mine].getIntensity(bitmap(mine), x, y) > 0
+                        && other.sprites[theirs].getIntensity(other.bitmap(theirs), x - dx, y - dy) > 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Cells from one position to another by the shorter way round the closed world: negative to
+     * the left or up. Two models on opposite edges are close to each other.
+     */
+    private static int shortWay(int from, int to, int size) {
+        return Math.floorMod(to - from + size / 2, size) - size / 2;
     }
 }

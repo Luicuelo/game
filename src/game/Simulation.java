@@ -1,6 +1,7 @@
 package game;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 import javafx.scene.input.KeyCode;
@@ -14,7 +15,7 @@ import game.Sound.Tune;
  * shows its flame while a thrust key is held. The pictures are built at start
  * by {@link SpriteBuilder}; the {@link Model} of the ship holds them, knows
  * which bitmap and where each one goes, and here only the keys and the walk are
- * decided. Above it an invader walks to the right for ever.
+ * decided. Above it an invader walks to the right for ever, until the ship runs into it.
  */
 final class Simulation {
     /**
@@ -45,11 +46,18 @@ final class Simulation {
     private static final int INVADER_CELLS_PER_MOVE = 4 * SCALE;
     /** Length of each note of the march: four frames of the arcade machine. */
     private static final int MARCH_NOTE_MS = 67;
+    /** Pitch and length of the explosion: a low noise that dies away by itself. */
+    private static final double EXPLOSION_HZ = 600;
+    private static final int EXPLOSION_MS = 750;
 
     private final Sprite hull;
     private final Sprite flame;
     private final Model ship;
     private final Model invader;
+    /** Every model that can collide. */
+    private final List<Model> models;
+    /** Whether the ship was already touching something in the previous tick. */
+    private boolean crashed;
     private final Sound sound;
     private final Set<KeyCode> keys = EnumSet.noneOf(KeyCode.class);
     /**
@@ -71,23 +79,44 @@ final class Simulation {
                 new int[][] {{0, 0}, {0, FLAME_DISTANCE * SCALE}},
                 TICKS_PER_MOVE, 1, INERTIA);
         ship.face(Direction.E);
+        ship.setSolid(FLAME, false);
         invader = new Model(
                 new Sprite[] {SpriteBuilder.invader(INVADER_KIND, SCALE)},
                 new int[][] {{0, 0}},
                 INVADER_TICKS_PER_MOVE, INVADER_CELLS_PER_MOVE, 1);
         invader.face(Direction.E);
+        models = List.of(ship, invader);
     }
 
     void initialize(CellGrid cells) {
         cells.fill(Palette.BACKGROUND.getIndex());
         sound.stopAll();
         ship.place(0, cells.rows() / 2);
+        placeInvader(cells);
+        crashed = false;
+    }
+
+    private void placeInvader(CellGrid cells) {
         invader.place(0, cells.rows() / 6);
     }
 
     void step(CellGrid cells, long iterations) {
         stepInvader(cells, iterations);
         stepShip(cells, iterations);
+        checkCrash(cells);
+    }
+
+    /**
+     * When the ship runs into the invader there is an explosion and the invader starts again on
+     * the left. A crash lasts while they touch, so only its first tick counts.
+     */
+    private void checkCrash(CellGrid cells) {
+        boolean touching = ship.collisions(models, cells).contains(invader);
+        if (touching && !crashed) {
+            sound.play(Instrument.EXPLOSION, EXPLOSION_HZ, EXPLOSION_MS);
+            placeInvader(cells);
+        }
+        crashed = touching;
     }
 
     /** What the player does becomes what the ship wants; the ship gets there at its own pace. */
