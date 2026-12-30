@@ -1,0 +1,510 @@
+package game;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/**
+ * An entity of the world: some pieces, each one a sprite at a position relative to the entity's
+ * anchor, and one heading shared by all of them. The sprites are fixed pictures that several
+ * entities can share; everything that changes is kept here: the anchor, the heading and the speed,
+ * and in each {@link Piece}, whether it is seen. The heading and the speed it wants to reach are in
+ * its {@link EntityPilot}.
+ *
+ * <p>The things of the game are in {@link Entities}. Each one extends this class, adds its pieces with
+ * {@link #addPiece} and names them with an enum of its own. The methods about one piece take its
+ * name.
+ */
+class Entity {
+    /**
+     * A state of an entity. Each entity has an enum with its own.
+     */
+    interface State {
+        /** Ticks it lasts, 0 for ever. */
+        int duration();
+
+        /** The state the entity goes into when this one lasts out. */
+        State nextState();
+    }
+
+    /** The world where the entity lives: it moves over it, collides in it and is painted on it. */
+    final CellGrid cells;
+    /** What the entity is made of, the main piece first. */
+    private final List<Piece> pieces = new ArrayList<>();
+    /** Anchor of the entity in the grid. It can lie between two cells: it is painted in the nearest. */
+    private double column;
+    private double row;
+    /** Whether the last move took the entity to an edge of the world, any of the four. */
+    private boolean crossedEdge;
+    /**
+     * Where the entity goes, in degrees clockwise from north. It is painted facing the closest of
+     * the sixteen directions; see {@link #direction}.
+     */
+    double heading;
+    /** Ticks between one move and the next at the normal speed, the slowest one. */
+    private final int baseTicksPerMove;
+    /** The same at the current speed: the fewer, the faster, down to 1. */
+    int ticksPerMove;
+    /** Cells the anchor advances in one move. */
+    private int cellsPerMove;
+    /** Takes the heading and the speed, little by little, to the ones the entity wants. */
+    final EntityPilot pilot;
+    /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
+    private final List<CollisionRule<?>> collisionRules = new ArrayList<>();
+
+    /**
+     * Which entities to look for, how close they must be to count, and what to do with each one that does.
+     * A distance of zero counts what it touches; more than zero, what it touches or has its anchor
+     * nearer than that many cells.
+     */
+    private record CollisionRule<T extends Entity>(List<T> others, int distance, Consumer<T> action) {
+        void check(Entity entity) {
+            for (T other : others) {
+                if (other != entity && entity.isNear(other, distance)) {
+                    action.accept(other);
+                }
+            }
+        }
+    }
+
+    /** The state it is in now, and the iteration it went into it. */
+    private State state;
+    private long stateStart;
+    /** The iteration of the last step: the time the states are measured by. */
+    private long now;
+
+    /**
+     * @param cells          the world where it lives
+     * @param ticksPerMove   ticks between one move and the next at the normal speed
+     * @param cellsPerMove   cells it advances in one move
+     * @param ticksPerTurn   ticks between one turn and the next: the higher, the heavier it feels
+     * @param degreesPerTurn degrees it turns at most in one turn: the fewer, the wider its curves
+     */
+    Entity(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn, double degreesPerTurn) {
+        this.cells = cells;
+        baseTicksPerMove = ticksPerMove;
+        this.ticksPerMove = ticksPerMove;
+        this.cellsPerMove = cellsPerMove;
+        pilot = new EntityPilot(this, ticksPerTurn, degreesPerTurn);
+    }
+
+    /** An entity that turns from one of the sixteen directions to the next. */
+    Entity(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn) {
+        this(cells, ticksPerMove, cellsPerMove, ticksPerTurn, Direction.DEGREES_APART);
+    }
+
+    /** The same, and it can turn on every tick. */
+    Entity(CellGrid cells, int ticksPerMove, int cellsPerMove) {
+        this(cells, ticksPerMove, cellsPerMove, 1);
+    }
+
+    /**
+     * Changes the state of the entity: it leaves the one it is in, enters the new one, and the
+     * time of the new one starts at the iteration of the last step.
+     */
+    void setState(State next) {
+        if (state == next) {
+            return;
+        }
+        if (state != null) {
+            exit(state);
+        }
+        state = next;
+        stateStart = now;
+        enter(next);
+    }
+
+    /** What the entity does on entering a state: the parts it shows, its speed, its sounds. */
+    void enter(State state) {
+    }
+
+    /** What the entity does on leaving a state. */
+    void exit(State state) {
+    }
+
+    /** The state the entity is in now. */
+    State state() {
+        return state;
+    }
+
+    /** Ticks since the entity went into its state. */
+    long stateTicks() {
+        return now - stateStart;
+    }
+
+    /**
+     * Adds a piece to the entity. The first one is the main one, which gives it its size.
+     *
+     * @param name       value of the enum of the entity that names the piece
+     * @param sprite     its picture
+     * @param x          cells from the anchor to its centre, to the right, with the entity facing north
+     * @param y          the same, down
+     * @param frameTicks ticks that each frame of its animation is seen
+     */
+    void addPiece(Enum<?> name, Sprite sprite, int x, int y, int frameTicks) {
+        pieces.add(new Piece(name, sprite, x, y, frameTicks));
+    }
+
+    /** Adds a piece that is a still picture, with only one frame. */
+    void addPiece(Enum<?> name, Sprite sprite, int x, int y) {
+        addPiece(name, sprite, x, y, 1);
+    }
+
+    private Piece piece(Enum<?> name) {
+        for (Piece piece : pieces) {
+            if (piece.name == name) {
+                return piece;
+            }
+        }
+        throw new IllegalArgumentException("The entity has no piece " + name);
+    }
+
+    /** Moves the anchor of the entity to the given cell. */
+    void place(int column, int row) {
+        this.column = column;
+        this.row = row;
+    }
+
+    /** Column of the anchor. */
+    double column() {
+        return column;
+    }
+
+    /** Row of the anchor. */
+    double row() {
+        return row;
+    }
+
+    /** Changes the cells it advances in one move. With zero it stands still, but its frames go on. */
+    void setCellsPerMove(int distance) {
+        cellsPerMove = distance;
+    }
+
+    /**
+     * One tick of the entity: it turns, moves and changes speed, each thing when it is time for
+     * it. At the end it looks for collisions, even if it has not moved: the others may
+     * have come to it.
+     *
+     * <p>At the start it checks the time of its state: if the state lasts and its ticks are over,
+     * it goes into the next one. The {@link EntityPilot} turns it, and changes its speed at each move.
+     * When the entity slows down its lead loses one cell, and the one that the anchor advances
+     * makes up for it: the picture never goes backwards.
+     *
+     * @param iterations ticks taken so far
+     * @return whether the entity has moved
+     */
+    boolean step(long iterations) {
+        now = iterations;
+        if (state != null && state.duration() > 0 && stateTicks() >= state.duration()) {
+            setState(state.nextState());
+        }
+        pilot.turn(iterations);
+        boolean moves = iterations % ticksPerMove == 0;
+        if (moves) {
+            move();
+            pilot.changeSpeed();
+        }
+        checkCollisions();
+        return moves;
+    }
+
+    /**
+     * Moves the anchor along the heading. Past a joined edge of the world it comes back in on
+     * the opposite one; at any other it stops. The longer of its two axes
+     * advances {@code cellsPerMove}, so on a diagonal both do.
+     */
+    private void move() {
+        double dx = Math.sin(Math.toRadians(heading));
+        double dy = -Math.cos(Math.toRadians(heading));
+        double longer = Math.max(Math.abs(dx), Math.abs(dy));
+        double nextColumn = column + thousandths(dx / longer) * cellsPerMove;
+        double nextRow = row + thousandths(dy / longer) * cellsPerMove;
+        column = insideColumn(nextColumn);
+        row = insideRow(nextRow);
+        crossedEdge = column != nextColumn || row != nextRow;
+    }
+
+    /** Rounds to thousandths, so that straight and on a diagonal it advances whole cells. */
+    private static double thousandths(double value) {
+        return Math.round(value * 1000) / 1000.0;
+    }
+
+    /** The column in the world for a position that may be past a side: round the world, or against the wall. */
+    private double insideColumn(double position) {
+        return cells.joinsSides() ? goRound(position, cells.columns()) : keepInside(position, cells.columns());
+    }
+
+    /** The same with the row, past the top or the bottom. */
+    private double insideRow(double position) {
+        return cells.joinsTopAndBottom() ? goRound(position, cells.rows()) : keepInside(position, cells.rows());
+    }
+
+    /** Past one edge, it comes back in on the opposite one. */
+    private static double goRound(double position, int size) {
+        if (position < 0) {
+            return position + size;
+        }
+        return position < size ? position : position - size;
+    }
+
+    /** The closest position between two walls that leaves its margin to both. */
+    private double keepInside(double position, int size) {
+        return Math.max(wallMargin(), Math.min(position, size - 1 - wallMargin()));
+    }
+
+    /** Cells from its anchor to a wall when the wall stops it: half its width, so that it is seen whole. */
+    int wallMargin() {
+        return radius();
+    }
+
+    boolean hasCrossedEdge() {
+        return crossedEdge;
+    }
+
+    /** Turns the entity at once, and it wants to stay like that. */
+    void face(Direction direction) {
+        heading = direction.degrees();
+        pilot.keepHeading();
+    }
+
+    /** The one of the sixteen directions closest to the heading: the one its pictures face. */
+    Direction direction() {
+        return Direction.closestTo(heading);
+    }
+
+    /** Half the width of the main piece. */
+    int radius() {
+        return pieces.get(0).sprite.getWidth(0) / 2;
+    }
+
+    /** Shows these pieces of the entity and hides all the others. */
+    void showOnly(Enum<?>... names) {
+        for (Piece piece : pieces) {
+            piece.shown = false;
+        }
+        for (Enum<?> name : names) {
+            piece(name).shown = true;
+        }
+    }
+
+    /** Makes one piece of the entity collide or not. All of them do unless told otherwise. */
+    void setSolid(Enum<?> name, boolean solid) {
+        piece(name).solid = solid;
+    }
+
+    /**
+     * Cells the entity is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
+     * speed, and one more for each tick that its moves have come closer.
+     */
+    private int lead() {
+        return baseTicksPerMove + 1 - ticksPerMove;
+    }
+
+    /** Column where the entity is seen: its anchor plus the lead, without leaving the world. */
+    int paintedColumn() {
+        return (int) insideColumn(columnAhead(0));
+    }
+
+    /** Row where the entity is seen: its anchor plus the lead, without leaving the world. */
+    int paintedRow() {
+        return (int) insideRow(rowAhead(0));
+    }
+
+    /** Column of the point some cells in front of the place where the entity is seen. */
+    int columnAhead(int distance) {
+        return (int) Math.round(column) + along(direction().dx(), lead() + distance);
+    }
+
+    /** Row of the point some cells in front of the place where the entity is seen. */
+    int rowAhead(int distance) {
+        return (int) Math.round(row) + along(direction().dy(), lead() + distance);
+    }
+
+    /**
+     * The part of a distance that goes along one axis: all of it when facing straight, and less the
+     * more the direction leans to the other axis.
+     *
+     * @param axis how much the direction advances along the axis, from -1 to 1
+     */
+    private int along(double axis, int distance) {
+        return (int) Math.round(axis * distance);
+    }
+
+    /** Paints every piece that is shown. Painting changes nothing in the entity. */
+    void paint() {
+        for (Piece piece : pieces) {
+            piece.paint();
+        }
+    }
+
+    /**
+     * From now on, at the end of every step, the entity looks whether it touches any of the others,
+     * and does something with each one that it touches. Each call adds a rule to the ones it had.
+     *
+     * @param action what to do; it receives the entity that has been touched
+     */
+    <T extends Entity> void onCollision(List<T> others, Consumer<T> action) {
+        collisionRules.add(new CollisionRule<>(others, 0, action));
+    }
+
+    /**
+     * One rule for a whole list: what to do when any of them touches any of the others.
+     *
+     * @param action what to do; it receives the two that touch, first the one of the first list
+     */
+    static <A extends Entity, B extends Entity> void onCollision(List<A> ones, List<B> others,
+            BiConsumer<A, B> action) {
+        for (A one : ones) {
+            one.onCollision(others, other -> action.accept(one, other));
+        }
+    }
+
+    /**
+     * The same, with each one that is closer than some cells, even if it does not touch it. The rules
+     * are checked in the order they are added.
+     */
+    <T extends Entity> void onNear(List<T> others, int distance, Consumer<T> action) {
+        collisionRules.add(new CollisionRule<>(others, distance, action));
+    }
+
+    private void checkCollisions() {
+        for (CollisionRule<?> rule : collisionRules) {
+            rule.check(this);
+        }
+    }
+
+    /**
+     * Whether the other is near: touching it, or, with a distance, its anchor closer than that many
+     * cells. What is not seen in the other is never near. The entity itself need not be seen: it
+     * may wait hidden.
+     */
+    private boolean isNear(Entity other, int distance) {
+        if (touches(other)) {
+            return true;
+        }
+        return distance > 0
+                && other.pieces.stream().anyMatch(Piece::collides)
+                && Math.hypot(
+                        cells.columnOffset((int) Math.round(column), (int) Math.round(other.column)),
+                        cells.rowOffset((int) Math.round(row), (int) Math.round(other.row))) < distance;
+    }
+
+    /**
+     * Whether this entity and the other paint the same cell. The rectangles go first: they are quick
+     * to compare and leave very few pieces to look at cell by cell.
+     */
+    private boolean touches(Entity other) {
+        for (Piece mine : pieces) {
+            for (Piece theirs : other.pieces) {
+                if (mine.collides() && theirs.collides() && mine.overlap(theirs) && mine.touches(theirs)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * One piece of the entity: a sprite in its place, and how it is now. It sees the direction and the
+     * position of its entity, so it goes wherever the entity goes.
+     */
+    private final class Piece {
+        /** The value of the enum of the entity that names it. */
+        private final Enum<?> name;
+        private final Sprite sprite;
+        /**
+         * Position relative to the anchor in each of the sixteen directions, north first:
+         * [direction]{x, y}. They are worked out once, so painting never repeats the trigonometry.
+         */
+        private final int[][] positions = new int[Direction.values().length][2];
+        private boolean shown = true;
+        /** Whether it collides, while it is shown. */
+        private boolean solid = true;
+        /** Ticks that each frame of its animation is seen. */
+        private final int frameTicks;
+
+        Piece(Enum<?> name, Sprite sprite, int x, int y, int frameTicks) {
+            this.name = name;
+            this.sprite = sprite;
+            this.frameTicks = frameTicks;
+            for (int d = 0; d < positions.length; d++) {
+                double radians = Math.toRadians(d * 360.0 / positions.length);
+                double cos = Math.cos(radians);
+                double sin = Math.sin(radians);
+                positions[d][0] = (int) Math.round(x * cos - y * sin);
+                positions[d][1] = (int) Math.round(x * sin + y * cos);
+            }
+        }
+
+        /**
+         * The frame it shows now. Its animation starts with the state of the entity, and after the last
+         * frame it goes back to the first, unless the state has ended by then.
+         */
+        private int frame() {
+            return (int) (stateTicks() / frameTicks % sprite.frameCount());
+        }
+
+        void paint() {
+            if (shown) {
+                cells.stamp(sprite, bitmap(), left(), top(), CellGrid.MAX_INTENSITY);
+            }
+        }
+
+        /** Bitmap it shows now. */
+        private int bitmap() {
+            return sprite.bitmapOf(direction(), frame());
+        }
+
+        private int width() {
+            return sprite.getWidth(bitmap());
+        }
+
+        private int height() {
+            return sprite.getHeight(bitmap());
+        }
+
+        /** Column where its bitmap starts, so that its centre falls in its place. */
+        private int left() {
+            return paintedColumn() + positions[direction().ordinal()][0] - width() / 2;
+        }
+
+        /** Row where its bitmap starts, so that its centre falls in its place. */
+        private int top() {
+            return paintedRow() + positions[direction().ordinal()][1] - height() / 2;
+        }
+
+        /** A hidden piece never collides. */
+        boolean collides() {
+            return shown && solid;
+        }
+
+        /** Whether its rectangle overlaps that of a piece of another entity. */
+        boolean overlap(Piece other) {
+            int dx = cells.columnOffset(left(), other.left());
+            int dy = cells.rowOffset(top(), other.top());
+            return dx < width() && dx + other.width() > 0 && dy < height() && dy + other.height() > 0;
+        }
+
+        /** Whether both paint the same cell. It looks only at the cells that both rectangles share. */
+        boolean touches(Piece other) {
+            int dx = cells.columnOffset(left(), other.left());
+            int dy = cells.rowOffset(top(), other.top());
+            int right = Math.min(width(), dx + other.width());
+            int bottom = Math.min(height(), dy + other.height());
+            for (int y = Math.max(0, dy); y < bottom; y++) {
+                for (int x = Math.max(0, dx); x < right; x++) {
+                    if (isPainted(x, y) && other.isPainted(x - dx, y - dy)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** Whether it paints a cell of its rectangle, counted from the corner. */
+        private boolean isPainted(int x, int y) {
+            return sprite.getIntensity(bitmap(), x, y) > 0;
+        }
+    }
+}
