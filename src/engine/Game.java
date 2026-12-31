@@ -82,9 +82,9 @@ public abstract class Game extends Application {
             width = DEFAULT_WIDTH - DEFAULT_WIDTH % cellSize;
             height = DEFAULT_HEIGHT - DEFAULT_HEIGHT % cellSize;
         }
-        // The canvas takes four bytes a pixel and each cell eleven: four for its colour in the picture of
-        // the grid, three for its layers and four in the image the renderer shows. Together, no more than 128 MB.
-        long bytes = 4L * width * height + 11L * (width / cellSize) * (height / cellSize);
+        // The canvas takes four bytes a pixel and each cell twelve: four for its colour in the picture of
+        // the grid, four for its layers and four in the image the renderer shows. Together, no more than 128 MB.
+        long bytes = 4L * width * height + 12L * (width / cellSize) * (height / cellSize);
         if (bytes > 128L * 1024 * 1024) {
             System.err.println("Dimensions are too large; using the defaults.");
             width = DEFAULT_WIDTH - DEFAULT_WIDTH % cellSize;
@@ -212,6 +212,7 @@ public abstract class Game extends Application {
             case LEFT -> Keyboard.Key.LEFT;
             case RIGHT -> Keyboard.Key.RIGHT;
             case SPACE -> Keyboard.Key.SPACE;
+            case CONTROL -> Keyboard.Key.CONTROL;
             default -> null;
         };
     }

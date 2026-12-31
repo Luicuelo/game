@@ -378,6 +378,11 @@ recorre en ese orden. Ninguna entidad pinta a otra.
   (setHitRadius): entonces cuenta un cuadrado alrededor del ancla. La oruga la usa porque sus
   segmentos se rozan al girar, y rozarse no es morderse.
 
+  Cada celda tiene además un material (Material), que no se ve y no se pinta: es para que las
+  entidades miren qué tienen delante (onMaterial). Ground lee un dibujo de texto y pone a la vez
+  el color del fondo y el material. Las celdas por carácter salen del tamaño del mundo: las más que
+  quepan, y si sobran algunas el dibujo queda centrado.
+
   Después paint une las tres capas, background, cells e intensities, en
   picture, que guarda un color por celda, y vacía intensities para el cuadro siguiente.
   WorldRenderer dibuja picture en la pantalla ampliada: cada celda, un bloque de píxeles.

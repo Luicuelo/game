@@ -37,12 +37,14 @@ public class Entity {
     private double row;
     /** Whether the last move took the entity to an edge of the world, any of the four. */
     private boolean crossedEdge;
+    /** Whether what it has ahead has ended its move: see {@link #stay}. */
+    private boolean stays;
     /**
      * Where the entity goes, in degrees clockwise from north. It is painted facing the closest of
      * the sixteen directions; see {@link #direction}.
      */
     double heading;
-    /** Ticks between one move and the next at the normal speed, the slowest one. */
+    /** Ticks between one move and the next at the normal speed. */
     private final int baseTicksPerMove;
     /** The same at the current speed: the fewer, the faster, down to 1. */
     int ticksPerMove;
@@ -54,6 +56,27 @@ public class Entity {
     private int hitRadius = -1;
     /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
     private final List<CollisionRule<?>> collisionRules = new ArrayList<>();
+
+    /** What to do when it has a material ahead: one rule for each {@link #onMaterial}. */
+    private final List<MaterialRule> materialRules = new ArrayList<>();
+
+    /** Which material to look for, and what to do before entering it. */
+    private record MaterialRule(Material material, Runnable action) {
+    }
+
+    /** What to do when it has others ahead: one rule for each {@link #onAhead}. */
+    private final List<AheadRule<?>> aheadRules = new ArrayList<>();
+
+    /** Which entities to look for, and what to do before touching each one. */
+    private record AheadRule<T extends Entity>(List<T> others, Consumer<T> action) {
+        void check(Entity entity) {
+            for (T other : others) {
+                if (other != entity && entity.wouldTouch(other)) {
+                    action.accept(other);
+                }
+            }
+        }
+    }
 
     /**
      * Which entities to look for, how close they must be to count, and what to do with each one that does.
@@ -196,7 +219,7 @@ public class Entity {
 
     /**
      * One tick of the entity: it turns, moves and changes speed, each thing when it is time for
-     * it. At the end it looks for collisions, even if it has not moved: the others may
+     * it. Before each cell it moves, it looks at the materials and the entities ahead. At the end it looks for collisions, even if it has not moved: the others may
      * have come to it.
      *
      * <p>At the start it checks the time of its state: if the state lasts and its ticks are over,
@@ -205,7 +228,7 @@ public class Entity {
      * makes up for it: the picture never goes backwards.
      *
      * @param iterations ticks taken so far
-     * @return whether the entity has moved
+     * @return whether it was time to move, even if something ahead has stopped it
      */
     public boolean step(long iterations) {
         now = iterations;
@@ -223,19 +246,135 @@ public class Entity {
     }
 
     /**
-     * Moves the anchor along the heading. Past a joined edge of the world it comes back in on
-     * the opposite one; at any other it stops. The longer of its two axes
-     * advances {@code cellsPerMove}, so on a diagonal both do.
+     * Moves the anchor along the heading, cell by cell, so that it never jumps over a thin wall: before each
+     * one it applies the rules of the materials and the entities ahead, and any of them can end the move.
      */
     private void move() {
-        double dx = Math.sin(Math.toRadians(heading));
-        double dy = -Math.cos(Math.toRadians(heading));
-        double longer = Math.max(Math.abs(dx), Math.abs(dy));
-        double nextColumn = column + thousandths(dx / longer) * cellsPerMove;
-        double nextRow = row + thousandths(dy / longer) * cellsPerMove;
+        stays = false;
+        crossedEdge = false;
+        goTo(column, row);    // even if it stands still, it comes inside if it was placed over an edge
+        for (int cell = 0; cell < cellsPerMove && !stays; cell++) {
+            checkMaterials();
+            checkAhead();
+            if (!stays) {
+                goTo(column + columnStep(heading), row + rowStep(heading));
+            }
+        }
+    }
+
+    /** Takes the anchor to a position. Past a joined edge of the world it comes back in on the opposite one; at any other it stops. */
+    private void goTo(double nextColumn, double nextRow) {
         column = insideColumn(nextColumn);
         row = insideRow(nextRow);
-        crossedEdge = column != nextColumn || row != nextRow;
+        crossedEdge |= column != nextColumn || row != nextRow;
+    }
+
+    /** Columns it advances for each cell it moves at an angle. The longer of its two axes advances one, so on a diagonal both do. */
+    private static double columnStep(double degrees) {
+        return thousandths(Math.sin(Math.toRadians(degrees)) / longerAxis(degrees));
+    }
+
+    /** The same with the rows, down. */
+    private static double rowStep(double degrees) {
+        return thousandths(-Math.cos(Math.toRadians(degrees)) / longerAxis(degrees));
+    }
+
+    private static double longerAxis(double degrees) {
+        double radians = Math.toRadians(degrees);
+        return Math.max(Math.abs(Math.sin(radians)), Math.abs(Math.cos(radians)));
+    }
+
+    /**
+     * From now on, before the entity moves to a cell where it would touch a material, it does something:
+     * {@link #stay}, {@link #bounce}, explode... If the action does not end the move, the entity goes in.
+     * The rules are checked in the order they are added.
+     */
+    public void onMaterial(Material material, Runnable action) {
+        materialRules.add(new MaterialRule(material, action));
+    }
+
+    private void checkMaterials() {
+        for (MaterialRule rule : materialRules) {
+            if (wouldTouch(rule.material, columnStep(heading), rowStep(heading))) {
+                rule.action.run();
+            }
+        }
+    }
+
+    /**
+     * From now on, before the entity moves to a cell where it would touch any of the others, it does
+     * something: with {@link #stay} it does not go through them. For what happens once they touch, there is
+     * {@link #onCollision}.
+     *
+     * @param action what to do; it receives the entity that is ahead
+     */
+    public <T extends Entity> void onAhead(List<T> others, Consumer<T> action) {
+        aheadRules.add(new AheadRule<>(others, action));
+    }
+
+    private void checkAhead() {
+        for (AheadRule<?> rule : aheadRules) {
+            rule.check(this);
+        }
+    }
+
+    /** Whether it would touch another entity one cell further on. The entity does not move. */
+    private boolean wouldTouch(Entity other) {
+        double oldColumn = column;
+        double oldRow = row;
+        column = insideColumn(column + columnStep(heading));
+        row = insideRow(row + rowStep(heading));
+        try {
+            return touches(other);
+        } finally {
+            column = oldColumn;
+            row = oldRow;
+        }
+    }
+
+    /** Whether the entity would touch a material if it moved one cell in a direction, whichever way it goes. */
+    public boolean hasMaterial(Direction direction, Material material) {
+        return wouldTouch(material, columnStep(direction.degrees()), rowStep(direction.degrees()));
+    }
+
+    /**
+     * Whether it would touch a material a step away. What counts is a square around its anchor, which is the
+     * same whichever way it faces, so turning never puts it into a wall: its hit zone, or the size of
+     * its main piece if it has none.
+     */
+    private boolean wouldTouch(Material material, double columnStep, double rowStep) {
+        int reach = hitRadius >= 0 ? hitRadius : radius();
+        int middleColumn = (int) Math.round(column + columnStep);
+        int middleRow = (int) Math.round(row + rowStep);
+        for (int y = middleRow - reach; y <= middleRow + reach; y++) {
+            for (int x = middleColumn - reach; x <= middleColumn + reach; x++) {
+                if (cells.materialAt(x, y) == material) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Ends the move here: the entity does not enter what it has ahead. It is for the rules of {@link #onMaterial} and {@link #onAhead}. */
+    public void stay() {
+        stays = true;
+    }
+
+    /**
+     * Ends the move here, and the entity turns at once as a ball does against a material: one at a side
+     * sends it back to the other side, and one above or below, down or up.
+     */
+    public void bounce(Material material) {
+        boolean beside = wouldTouch(material, columnStep(heading), 0);
+        boolean aboveOrBelow = wouldTouch(material, 0, rowStep(heading));
+        if (beside == aboveOrBelow) {
+            heading += 180;    // into a corner, or against the tip of one: it goes back the way it came
+        } else {
+            heading = beside ? -heading : 180 - heading;
+        }
+        pilot.keepHeading();
+        stay();
     }
 
     /** Rounds to thousandths, so that straight and on a diagonal it advances whole cells. */
@@ -309,7 +448,8 @@ public class Entity {
     /**
      * Gives the entity a hit zone: from now on it does not collide by the cells it paints, but by a
      * square around its anchor. A small one forgives the brushes: only what goes well into the
-     * entity touches it. While no piece of the entity collides, neither does its zone.
+     * entity touches it. While no piece of the entity collides, neither does its zone. It is also
+     * what touches the materials: see {@link #onMaterial}.
      *
      * @param radius cells from the anchor to each side of the square
      */
@@ -354,10 +494,10 @@ public class Entity {
 
     /**
      * Cells the entity is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
-     * speed, and one more for each tick that its moves have come closer.
+     * speed, one more for each tick that its moves have come closer, and none if it goes slower.
      */
     private int lead() {
-        return baseTicksPerMove + 1 - ticksPerMove;
+        return Math.max(0, baseTicksPerMove + 1 - ticksPerMove);
     }
 
     /** Column where the entity is seen: its anchor plus the lead, without leaving the world. */

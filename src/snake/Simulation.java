@@ -150,7 +150,7 @@ final class Simulation implements Rules {
             case RIGHT, D -> Direction.E;
             case DOWN, S -> Direction.S;
             case LEFT, A -> Direction.W;
-            case SPACE -> null;
+            case SPACE, CONTROL -> null;
         };
     }
 

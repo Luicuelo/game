@@ -4,7 +4,7 @@ A minimal base for simple 2D games in JavaFX, in the style of the classic arcade
 cells, with walls or with its edges joined, painted onto a canvas; sprites drawn as text, which turn,
 move and collide; and sound effects from audio files or synthesized on the fly.
 
-The engine is one package, `engine`, and there are two examples that use it, one package each:
+The engine is one package, `engine`, and there are three examples that use it, one package each:
 
 - **`ship`** is the smallest that uses nearly every part: a ship flies and fires at some targets, which explode
   and appear somewhere else. The ship follows the mouse, `W` or the up arrow thrusts, and a mouse button or
@@ -12,11 +12,14 @@ The engine is one package, `engine`, and there are two examples that use it, one
   on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse.
 - **`snake`** is a whole game: a caterpillar crawls over a board of squares and grows with each apple it eats.
   If it bites itself it explodes and loses one of its three lives. The arrows or `WASD` turn it.
+- **`marsh`** shows the materials of the ground: two tanks, for two players, fight among ruins, which stop them, and ponds,
+  which slow them down. Their shells bounce off the walls and fly over the water, and each hit scores a point. The yellow tank turns with `A` and `D`, goes forward with `W` and fires with the space bar; the pink one,
+  with the left, right and up arrows and `Control`.
 
-In both, `Start` goes full screen and `Pause` leaves it, `Iteration` advances a single tick and `Reset` starts
+In all of them, `Start` goes full screen and `Pause` leaves it, `Iteration` advances a single tick and `Reset` starts
 again; `Enter` presses `Start` and `Esc` presses `Reset`.
 
-To begin a game of your own there is a third package, **`newgame`**: the same classes as the examples, but empty.
+To begin a game of your own there is one more package, **`newgame`**: the same classes as the examples, but empty.
 It runs as it is, and shows a world with nothing in it.
 
 It is meant to be copied: each game takes its own copy, keeps `engine` and `resid`, and fills in `newgame`.
@@ -55,10 +58,12 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
 | `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; the examples do not use them |
-| `CellGrid` | Background and stamped layers, the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
+| `CellGrid` | Background and stamped layers, the material of each cell (`materialAt()`), the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
+| `Material` | What a cell is made of: nothing, wall, water. It says what the cell is; what happens there is up to the rules of each entity |
+| `Ground` | Lays the colours and the materials of the world from a drawing made of text, where each character is a square of several cells |
 | `Board` | A board of squares over the world, for things that go from square to square: the centres, whether an entity is in one, and whether there is another ahead |
-| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
-| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle |
+| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `onMaterial()` tells it what to do before entering a material, such as `stay()` or `bounce()`, and `hasMaterial()` looks for one in a direction. `onAhead()` does the same before touching other entities, so that they do not go through each other. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
+| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle. `turnRight()` and `turnLeft()` turn it with the keys |
 | `GameOver` | The words of the end, which grow with a sad tune: `show()` brings them out |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several entities can share it |
 | `SpriteBuilder` | Turns drawings made of text into sprites: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%). `spriteOf()` turns one drawing to every direction, `spriteOfViews()` takes a drawing for each view, `mirrored()` exchanges left and right, and `text()` writes words; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -78,11 +83,11 @@ Each example has the same classes, and so does `newgame`:
 
 | Class | What it does |
 |-------|--------------|
-| `ShipGame`, `SnakeGame`, `NewGame` | The one to run: it extends `Game` |
+| `ShipGame`, `SnakeGame`, `MarshGame`, `NewGame` | The one to run: it extends `Game` |
 | `Simulation` | The rules: what the player does, what happens when things touch, the lives and the score |
 | `Entities` | The factory of its entities, which are its nested classes: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... It keeps them in layers, and `paint()` paints them in the order of the enum `Layer` |
 | `Drawings`, `Sprites` | Its pictures as text, and the same with their colours, as sprites |
-| `Scoreboard` | Only in `snake`: the score and the lives |
+| `Scoreboard` | In `snake`, the score and the lives; in `marsh`, the score of one tank |
 
 ## How a sprite is turned
 
@@ -121,7 +126,7 @@ its full path.
 Windows (PowerShell):
 
 ```powershell
-javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\engine\*.java src\ship\*.java src\snake\*.java src\newgame\*.java src\resid\*.java
+javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\engine\*.java src\ship\*.java src\snake\*.java src\marsh\*.java src\newgame\*.java src\resid\*.java
 Copy-Item -Recurse src\engine\sounds build\engine\sounds
 Copy-Item src\engine\game.css build\engine
 ```
@@ -129,7 +134,7 @@ Copy-Item src\engine\game.css build\engine
 Linux (bash):
 
 ```bash
-javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/engine/*.java src/ship/*.java src/snake/*.java src/newgame/*.java src/resid/*.java
+javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/engine/*.java src/ship/*.java src/snake/*.java src/marsh/*.java src/newgame/*.java src/resid/*.java
 cp -r src/engine/sounds build/engine/
 cp src/engine/game.css build/engine/
 ```
@@ -153,7 +158,7 @@ Linux (bash):
 java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build ship.ShipGame
 ```
 
-For the other example, run `snake.SnakeGame` instead, and for the empty game, `newgame.NewGame`. Named parameters are appended after the main class:
+For the other examples, run `snake.SnakeGame` or `marsh.MarshGame` instead, and for the empty game, `newgame.NewGame`. Named parameters are appended after the main class:
 
 | Parameter     | Default | Meaning                    |
 |---------------|---------|----------------------------|
@@ -179,6 +184,7 @@ src/
         sounds/            audio files (.wav)
     ship/                  example: a ship that fires at targets; run ShipGame
     snake/                 example: the caterpillar; run SnakeGame
+    marsh/                 example: two tanks among walls and water; run MarshGame
     newgame/               an empty game, to begin yours; run NewGame
     resid/                 emulator of the SID chip, unchanged
 build/                     compiled classes and resources (generated, not versioned)
@@ -222,6 +228,12 @@ build/                     compiled classes and resources (generated, not versio
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the entity.
+- For walls, water and the like, draw the ground as text and call `Ground.lay(cells, drawing, tiles)`: each
+  character is a square of cells, as large as the world allows, and its `Tile` gives it a colour and a `Material`. If
+  some cells are left over, the drawing goes in the middle.
+  Then say what each material does to each entity, as `tank.onMaterial(Material.WALL, tank::stay)`. The entity looks at
+  each cell before entering it, with the square of `setHitRadius()` or, without one, the size of its main piece. Place it
+  where that square is free. Add your materials to `Material`.
 - For a game of squares, make a `Board` and ask it `isCentered()` before turning and `hasSquareAhead()` before
   setting out.
 - Choose which edges of the world are joined in the method `wrap()` of your `Game`: `Wrap.NONE`, `EW` or `ALL`.

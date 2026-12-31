@@ -61,6 +61,27 @@ public final class EntityPilot {
         targetHeading = degreesApart == 0 ? degrees : Math.round(degrees / degreesApart) * degreesApart;
     }
 
+    /** Turn to the next direction clockwise, once it has finished the turn it was making. */
+    public void turnRight() {
+        turnBy(nextTurn());
+    }
+
+    /** Turn to the next direction anticlockwise, once it has finished the turn it was making. */
+    public void turnLeft() {
+        turnBy(-nextTurn());
+    }
+
+    private void turnBy(double degrees) {
+        if (entity.heading == targetHeading) {
+            targetHeading += degrees;
+        }
+    }
+
+    /** Degrees to the next direction it can take; at any angle, what it turns at once. */
+    private double nextTurn() {
+        return degreesApart == 0 ? degreesPerTurn : degreesApart;
+    }
+
     /** Gives the entity at once the heading it wants, without waiting for its turns. */
     public void turnAtOnce() {
         entity.heading = targetHeading;

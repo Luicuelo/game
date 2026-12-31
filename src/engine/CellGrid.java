@@ -9,6 +9,9 @@ package engine;
  * cell, each cell taking the colour of the background mixed towards the colour of the sprite by
  * its intensity, and leaves the stamped layer empty for the next picture.
  *
+ * <p>Each cell also has a {@link Material}, which is not seen: it is there for the entities, that look at
+ * what they have ahead.
+ *
  * <p>Which edges are joined is chosen when the world is made: see {@link Wrap}. The bitmap of a sprite that
  * lies over a joined edge is painted on both sides; what falls past any other edge is not painted.
  */
@@ -37,6 +40,8 @@ public final class CellGrid {
     private final byte[] picture;
     /** Palette index of each cell of the background. */
     private final byte[][] background;
+    /** Index of the {@link Material} of each cell. */
+    private final byte[][] materials;
     /** Palette index of the sprite stamped on each cell, until the next paint. */
     private final byte[][] cells;
     /** Share of the stamped colour mixed over the background, from 0 (none) to 255. */
@@ -60,6 +65,7 @@ public final class CellGrid {
         this.columns = columns;
         this.wrap = wrap;
         background = new byte[rows][columns];
+        materials = new byte[rows][columns];
         cells = new byte[rows][columns];
         intensities = new byte[rows][columns];
         picture = new byte[rows * columns * BYTES_PER_COLOR];
@@ -87,8 +93,24 @@ public final class CellGrid {
         }
     }
 
+    /** Changes the material of a cell: past a joined edge comes the opposite one, and past any other, nothing. */
+    public void setMaterial(int cellX, int cellY, Material material) {
+        int column = wrapColumn(cellX);
+        int row = wrapRow(cellY);
+        if (hasCell(column, row)) {
+            materials[row][column] = (byte) material.getIndex();
+        }
+    }
+
+    /** The material of a cell: past a joined edge comes the opposite one, and past any other, there is wall. */
+    public Material materialAt(int cellX, int cellY) {
+        int column = wrapColumn(cellX);
+        int row = wrapRow(cellY);
+        return hasCell(column, row) ? Material.of(materials[row][column]) : Material.WALL;
+    }
+
     /**
-     * Moves the whole background: what leaves the world is lost, and what comes from outside is empty.
+     * Moves the whole background, with its materials: what leaves the world is lost, and what comes from outside is empty.
      * It goes over the cells from the side they move to, so that each one is copied before another
      * is written on it.
      */
@@ -97,9 +119,9 @@ public final class CellGrid {
             int y = rowsDown > 0 ? rows - 1 - i : i;
             for (int j = 0; j < columns; j++) {
                 int x = columnsRight > 0 ? columns - 1 - j : j;
-                background[y][x] = hasCell(x - columnsRight, y - rowsDown)
-                        ? background[y - rowsDown][x - columnsRight]
-                        : 0;
+                boolean comesFromWorld = hasCell(x - columnsRight, y - rowsDown);
+                background[y][x] = comesFromWorld ? background[y - rowsDown][x - columnsRight] : 0;
+                materials[y][x] = comesFromWorld ? materials[y - rowsDown][x - columnsRight] : 0;
             }
         }
     }

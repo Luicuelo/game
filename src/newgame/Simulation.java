@@ -21,7 +21,8 @@ final class Simulation implements Rules {
         this.mouse = mouse;
         sound.stopAll();
         entities = new Entities(cells, sound);
-        // Here, ask entities for the things of the game, and say what happens when they touch, with onCollision().
+        // Here, ask entities for the things of the game, and say what happens when they touch, with onCollision(),
+        // or when they have a wall or water ahead, with onMaterial().
     }
 
     /** One tick of the game: read the keyboard and the mouse, and call step() on each entity. */

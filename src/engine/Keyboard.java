@@ -9,7 +9,7 @@ import java.util.Set;
  */
 public final class Keyboard {
     /** The keys the game knows. */
-    public enum Key { W, A, S, D, UP, DOWN, LEFT, RIGHT, SPACE }
+    public enum Key { W, A, S, D, UP, DOWN, LEFT, RIGHT, SPACE, CONTROL }
 
     private final Set<Key> pressed = EnumSet.noneOf(Key.class);
     /** The key pressed last: the one the rules obey until another is pressed. */
