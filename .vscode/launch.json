@@ -3,9 +3,16 @@
     "configurations": [
         {
             "type": "java",
-            "name": "Game",
+            "name": "Ship",
             "request": "launch",
-            "mainClass": "game.Game",
+            "mainClass": "ship.ShipGame",
+            "vmArgs": "--module-path \"C:\\Program Files\\Java\\javafx-sdk-21.0.8\\lib\" --add-modules javafx.controls,javafx.graphics,javafx.media"
+        },
+        {
+            "type": "java",
+            "name": "Snake",
+            "request": "launch",
+            "mainClass": "snake.SnakeGame",
             "vmArgs": "--module-path \"C:\\Program Files\\Java\\javafx-sdk-21.0.8\\lib\" --add-modules javafx.controls,javafx.graphics,javafx.media"
         },
         {

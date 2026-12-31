@@ -1,11 +1,11 @@
-package game;
+package engine;
 
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.SourceDataLine;
 
-import game.Sound.Instrument;
+import engine.Sound.Instrument;
 import resid.ISIDDefs.sampling_method;
 import resid.SID;
 

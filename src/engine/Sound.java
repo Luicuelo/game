@@ -1,4 +1,4 @@
-package game;
+package engine;
 
 /**
  * The sound of the game, as an interface so that the rules do not depend on
@@ -6,7 +6,7 @@ package game;
  * all, is the business of the implementation ({@link GameSound}, chosen by the
  * shell that starts the game).
  */
-interface Sound {
+public interface Sound {
 
     /** Plays the named clip at full volume. */
     void play(String name);
@@ -78,8 +78,9 @@ interface Sound {
 
     /**
      * How a sound is, whatever note it plays: the shape of its wave and how its volume changes from the
-     * moment it starts until it dies away. It is described with the numbers of the SID, the sound chip
-     * of the Commodore 64, all of them from 0 to 15:
+     * moment it starts until it dies away. The ones here are for any game; each game makes its own
+     * where it plays them. It is described with the numbers of the SID, the sound chip of the
+     * Commodore 64, all of them from 0 to 15:
      *
      * <pre>
      *   volume
@@ -100,28 +101,24 @@ interface Sound {
     record Instrument(Wave wave, int attack, int decay, int sustain, int release) {
 
         /** The four waves of the SID, from the softest to the harshest. */
-        enum Wave {
+        public enum Wave {
             TRIANGLE, SAWTOOTH, PULSE, NOISE
         }
 
-        /** Thruster: a steady hiss, for {@link Sound#start}. */
-        static final Instrument ENGINE = new Instrument(Wave.NOISE, 2, 0, 7, 6);
         /** Steps of a march: a short, deep blow. */
-        static final Instrument MARCH = new Instrument(Wave.PULSE, 0, 0, 8, 4);
+        public static final Instrument MARCH = new Instrument(Wave.PULSE, 0, 0, 8, 4);
         /** Explosion: a blow that dies away slowly. */
-        static final Instrument EXPLOSION = new Instrument(Wave.NOISE, 0, 9, 0, 9);
+        public static final Instrument EXPLOSION = new Instrument(Wave.NOISE, 0, 9, 0, 9);
         /** Bubble that bursts backwards: it swells and is cut off at its loudest. */
-        static final Instrument BLOP = new Instrument(Wave.TRIANGLE, 5, 0, 15, 0);
-        /** Laser: hard, it starts loud and dies away. It is played with {@link Sound#slide}. */
-        static final Instrument LASER = new Instrument(Wave.PULSE, 0, 8, 2, 0);
+        public static final Instrument BLOP = new Instrument(Wave.TRIANGLE, 5, 0, 15, 0);
         /** Clonk: a dry knock on something hard. It is played with {@link Sound#slide}. */
-        static final Instrument CLONK = new Instrument(Wave.PULSE, 0, 5, 0, 5);
+        public static final Instrument CLONK = new Instrument(Wave.PULSE, 0, 5, 0, 5);
         /** Little bell: it starts at once and rings while it dies away. */
-        static final Instrument BELL = new Instrument(Wave.TRIANGLE, 0, 8, 0, 8);
+        public static final Instrument BELL = new Instrument(Wave.TRIANGLE, 0, 8, 0, 8);
         /** Trombone: it swells a little and mourns, for the sad moments. */
-        static final Instrument TROMBONE = new Instrument(Wave.SAWTOOTH, 5, 0, 10, 7);
+        public static final Instrument TROMBONE = new Instrument(Wave.SAWTOOTH, 5, 0, 10, 7);
         /** Beep: a clean note, for scores and menus. */
-        static final Instrument BEEP = new Instrument(Wave.TRIANGLE, 0, 0, 15, 3);
+        public static final Instrument BEEP = new Instrument(Wave.TRIANGLE, 0, 0, 15, 3);
 
         public Instrument {
             requireStep(attack);
@@ -150,7 +147,7 @@ interface Sound {
          *
          * @param octave octave of the piano: 4 is the middle one, lower numbers are deeper
          */
-        double hz(int octave) {
+        public double hz(int octave) {
             int notesFromA4 = (octave - 4) * 12 + ordinal() - A.ordinal();
             return 440 * Math.pow(2, notesFromA4 / 12.0);
         }
@@ -172,19 +169,19 @@ interface Sound {
          * @param noteMs     time until each note starts to die away
          * @param notes      frequencies of the notes, in order; see {@link Note#hz}
          */
-        Tune(Instrument instrument, int noteMs, double... notes) {
+        public Tune(Instrument instrument, int noteMs, double... notes) {
             this.instrument = instrument;
             this.noteMs = noteMs;
             this.notes = notes;
         }
 
-        void playNext(Sound sound) {
+        public void playNext(Sound sound) {
             sound.play(instrument, notes[next], noteMs);
             next = (next + 1) % notes.length;
         }
 
         /** Goes back to the first note. */
-        void rewind() {
+        public void rewind() {
             next = 0;
         }
     }

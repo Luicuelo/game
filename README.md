@@ -4,13 +4,19 @@ A minimal base for simple 2D games in JavaFX, in the style of the classic arcade
 cells, with walls or with its edges joined, painted onto a canvas; sprites drawn as text, which turn,
 move and collide; and sound effects from audio files or synthesized on the fly.
 
-It is meant to be copied: each game takes its own copy and replaces the example.
+The engine is one package, `engine`, and there are two examples that use it, one package each:
 
-The example is the smallest that uses every part: a ship flies and fires at some targets, which explode
-and appear somewhere else. The ship follows the mouse, `W` or the up arrow thrusts, and a mouse button or
-the space bar fires a bullet that follows the mouse too, but turns very little. With the `Keyboard` switch on, `A` and `D`, or the left and right arrows, turn the
-ship instead of the mouse. `Start` goes full screen and `Pause` leaves it, `Iteration` advances a single
-tick and `Reset` starts again; `Enter` presses `Start` and `Esc` presses `Reset`.
+- **`ship`** is the smallest that uses nearly every part: a ship flies and fires at some targets, which explode
+  and appear somewhere else. The ship follows the mouse, `W` or the up arrow thrusts, and a mouse button or
+  the space bar fires a bullet that follows the mouse too, but turns very little. With the `Keyboard` switch
+  on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse.
+- **`snake`** is a whole game: a caterpillar crawls over a board of squares and grows with each apple it eats.
+  If it bites itself it explodes and loses one of its three lives. The arrows or `WASD` turn it.
+
+In both, `Start` goes full screen and `Pause` leaves it, `Iteration` advances a single tick and `Reset` starts
+again; `Enter` presses `Start` and `Esc` presses `Reset`.
+
+It is meant to be copied: each game takes its own copy, keeps `engine` and `resid`, and replaces the examples.
 
 There is no build tool: the project is compiled with plain `javac` and run with
 `java`, pointing `--module-path` at a local JavaFX SDK.
@@ -21,18 +27,18 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 1. `CellGrid` owns a background layer of palette indices (0–255) and a
    picture with one colour per cell. Its `Wrap` says which edges are joined, so that anything
-   stamped over one of them appears on the opposite side: `NONE`, four walls, as in the example; `EW`, right with
+   stamped over one of them appears on the opposite side: `NONE`, four walls, as in the examples; `EW`, right with
    left; or `ALL`, also top with bottom.
-2. Each picture is built in layers: `Simulation.paint()` calls `Entities.paint()`,
+2. Each picture is built in layers. In the examples, `Simulation.paint()` calls `Entities.paint()`,
    which goes through the entities in the order of its enum `Layer`, and
    each `Entity.paint()` stamps its sprites (`stamp`) into the grid's stamped
    layer; `CellGrid.paint()` then mixes that layer over the background into the
    picture, and `Simulation.paintImages()` stamps the images over it by alpha.
 3. `WorldRenderer` copies the picture to a `WritableImage` of one pixel per cell
    and draws it on the `Canvas`, magnified without smoothing: it is the only one that knows of pixels. `Game` owns it and the
-   `Simulation`, and neither knows the other: on each pulse it calls
-   `simulation.paint()` and then `renderer.show(cells)`.
-4. `Simulation` is the replaceable part: `step()` advances the simulation, and
+   `Rules`, and neither knows the other: on each pulse it calls
+   `rules.paint()` and then `renderer.show(cells)`.
+4. `Rules` is what each game writes, in its class `Simulation`: `step()` advances the game, and
    `FrameTimer` keeps it at 60 ticks per second regardless of the screen
    refresh rate (0, 1 or several ticks per pulse, capped at four).
 
@@ -40,30 +46,40 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 | Class | What it does |
 |-------|--------------|
-| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules; in keyboard mode it moves the mouse with the keys |
-| `Keyboard` | The keys held down right now; the shell translates the toolkit's keys into its own |
+| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules. Each game extends it with its title and its rules and, if it needs them, the joined edges (`wrap()`) and more controls in the toolbar (`controls()`) |
+| `Rules` | What `Game` asks of each game: `step()` and `paint()` |
+| `Keyboard` | The keys held down right now (`isDown()`) and the last one pressed (`lastPressed()`); the shell translates the toolkit's keys into its own |
 | `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
-| `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; the example does not use them |
+| `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; the examples do not use them |
 | `CellGrid` | Background and stamped layers, the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
-| `Simulation` | The rules of the game, replaceable: `step()`, `paint()` |
-| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near |
+| `Board` | A board of squares over the world, for things that go from square to square: the centres, whether an entity is in one, and whether there is another ahead |
+| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
 | `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle |
-| `Entities` | The factory of the entities of the example: `ship()` makes the ship with its bullets and `targets()` the targets, at the scale `SCALE`. It keeps what it makes in layers, and `paint()` paints them in the order of the enum `Layer` |
-| `Entities.Ship`, `Entities.Bullet`, `Entities.Target` | The entities of the example: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... |
+| `GameOver` | The words of the end, which grow with a sad tune: `show()` brings them out |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several entities can share it |
-| `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
-| `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
+| `SpriteBuilder` | Turns drawings made of text into sprites: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%). `spriteOf()` turns one drawing to every direction, `spriteOfViews()` takes a drawing for each view, `mirrored()` exchanges left and right, and `text()` writes words; see [How a sprite is turned](#how-a-sprite-is-turned) |
+| `CommonDrawings` | Letters, digits and an explosion, for any game |
 | `Palette` | Named colours as packed RGB, shared by the rules and the picture, no JavaFX dependency |
 | `Direction` | The sixteen directions, with turns and opposites |
 | `Images` | Loads images from the classpath; a missing file answers `null`, never throws. Also mirrors, quarter-turn rotations and region copies, as plain pixel loops. Its `CellImage` holds one and stamps it on the grid, one pixel per cell |
 | `Sound` | The audio contract the rules see: clips, notes, `SILENT` |
-| `Sound.Instrument` | How a sound is: one of the four waves of the SID and its envelope (attack, decay, sustain, release) |
+| `Sound.Instrument` | How a sound is: one of the four waves of the SID and its envelope (attack, decay, sustain, release). It has some for any game, and each game makes its own |
 | `Sound.Note` | The twelve notes and their frequency in each octave: `Note.A.hz(4)` is 440 Hz |
 | `Sound.Tune` | Notes for one instrument, played one at each call, over and over: a march, a melody |
 | `Synthesizer` | Plays instruments on an emulated SID, the sound chip of the Commodore 64, with three voices at the same time |
-| `GameSound` | Implements `Sound`: plays the audio files from `/game/sounds/` through JavaFX, and leaves the instruments to `Synthesizer` |
+| `GameSound` | Implements `Sound`: plays the audio files from `/engine/sounds/` through JavaFX, and leaves the instruments to `Synthesizer` |
 | `resid` (package) | reSID, the emulator of the SID; see [Credits](#credits) |
+
+Each example has the same classes:
+
+| Class | What it does |
+|-------|--------------|
+| `ShipGame`, `SnakeGame` | The one to run: it extends `Game` |
+| `Simulation` | The rules: what the player does, what happens when things touch, the lives and the score |
+| `Entities` | The factory of its entities, which are its nested classes: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... It keeps them in layers, and `paint()` paints them in the order of the enum `Layer` |
+| `Drawings`, `Sprites` | Its pictures as text, and the same with their colours, as sprites |
+| `Scoreboard` | Only in `snake`: the score and the lives |
 
 ## How a sprite is turned
 
@@ -102,22 +118,22 @@ its full path.
 Windows (PowerShell):
 
 ```powershell
-javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\game\*.java src\resid\*.java
-Copy-Item -Recurse src\game\sounds build\game\sounds
-Copy-Item src\game\game.css build\game
+javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\engine\*.java src\ship\*.java src\snake\*.java src\resid\*.java
+Copy-Item -Recurse src\engine\sounds build\engine\sounds
+Copy-Item src\engine\game.css build\engine
 ```
 
 Linux (bash):
 
 ```bash
-javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/game/*.java src/resid/*.java
-cp -r src/game/sounds build/game/
-cp src/game/game.css build/game/
+javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/engine/*.java src/ship/*.java src/snake/*.java src/resid/*.java
+cp -r src/engine/sounds build/engine/
+cp src/engine/game.css build/engine/
 ```
 
 The classes are written to `build/`. `javac` does not copy resources, so the
 `sounds` folder and `game.css`, the look of the toolbar, are copied next to the
-classes: the game reads them from the classpath. Put your own images in `src/game/images/` and copy that folder
+classes: the game reads them from the classpath. Put your own images in `src/engine/images/` and copy that folder
 the same way.
 
 ## Run
@@ -125,16 +141,16 @@ the same way.
 Windows (PowerShell):
 
 ```powershell
-java --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game
+java --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build ship.ShipGame
 ```
 
 Linux (bash):
 
 ```bash
-java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game
+java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build ship.ShipGame
 ```
 
-Named parameters are appended after the main class:
+For the other example, run `snake.SnakeGame` instead. Named parameters are appended after the main class:
 
 | Parameter     | Default | Meaning                    |
 |---------------|---------|----------------------------|
@@ -143,7 +159,7 @@ Named parameters are appended after the main class:
 | `--cell-size` | 3       | size of one cell in pixels |
 
 ```bash
-java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game --width=1024 --height=768 --cell-size=4
+java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build ship.ShipGame --width=1024 --height=768 --cell-size=4
 ```
 
 Frames that would need more than 128 MB of pixels fall back to the default
@@ -155,44 +171,28 @@ down to the closest multiple below it; a width or height below 3 pixels is inval
 
 ```
 src/
-    game/
-        Game.java          JavaFX application: window, toolbar, animation loop
-        Keyboard.java      keys held down right now
-        Mouse.java         where the mouse is, and its button
-        WorldRenderer.java shows the picture on the canvas, magnified
-        Shapes.java        lines, rectangles and circles over the background
-        CellGrid.java      background, stamps, picture, joined edges
-        Simulation.java    the rules, replaceable (a ship that fires at targets)
-        Entity.java        an entity: sprites, position, heading, speed, states, collisions
-        EntityPilot.java   takes an entity, little by little, to the heading and speed it wants
-        Entities.java      the entities of the example: the ship, its bullets and the targets
-        Sprite.java        frames, bitmaps per direction, colour per frame
-        Drawings.java      the game's pictures, drawn as text
-        SpriteBuilder.java turns the drawings into sprites
-        Palette.java       named colours, no JavaFX dependency
-        Direction.java     the sixteen directions
-        Images.java        image loading, mirrors, rotations, region copies
-        Sound.java         the audio contract, with its instruments, notes and tunes
-        Synthesizer.java   plays the instruments on the SID
-        GameSound.java     audio files through JavaFX, the rest to Synthesizer
+    engine/                the engine: every class of the first table
         game.css           look of the toolbar
         sounds/            audio files (.wav)
+    ship/                  example: a ship that fires at targets; run ShipGame
+    snake/                 example: the caterpillar; run SnakeGame
     resid/                 emulator of the SID chip, unchanged
 build/                     compiled classes and resources (generated, not versioned)
 ```
 
 ## Building your own game
 
-- Copy the project and give it the name of your game: the folder and the `package` of `src/game`, the path
-  of the sounds in `GameSound`, the title of the window in `Game` and the main class to run.
-- Replace `Simulation`: `step(iterations)` advances the simulation,
+- Copy the project and give it the name of your game. Copy the example that is closer to it, `ship` if things
+  move freely or `snake` if they go from square to square, to a package of its own, and delete the examples.
+- Write a class that extends `Game`, with `title()` and `newRules()`, as `SnakeGame` does.
+- Write your `Simulation`, which implements `Rules`: `step(iterations)` advances the game and
   `paint()` paints what the world should show into the grid. The animation loop
-  of `Game` calls them. The keyboard mode also asks it for `shipDirection()` and `farCell()`, to move the
-  mouse with the keys: a game without a ship can take that mode out of `Game`.
-- Draw pictures as text in `Drawings` and add a method to `SpriteBuilder` that
+  of `Game` calls them.
+- Draw pictures as text in `Drawings` and add a method to `Sprites` that
   returns them ready to stamp, as `hull(scale)` and `target(scale)` do:
-  call `spriteOf` with one drawing and one colour per frame, and the number of
-  directions: 16, 8, 4, or 1 for a picture that never turns.
+  call `SpriteBuilder.spriteOf` with one drawing and one colour per frame, and the number of
+  directions: 16, 8, 4, or 1 for a picture that never turns. If each view needs its own drawing, as the
+  head of the caterpillar, call `spriteOfViews`; for words, `text`.
 - Write a class that extends `Entity`, in `Entities`, for each visible thing, and a
   method of `Entities` that makes it and puts it in its `Layer`, which says what it is painted over: how often and how
   much it moves, `ticksPerMove` and `cellsPerMove`, how often and how much it
@@ -214,20 +214,23 @@ build/                     compiled classes and resources (generated, not versio
   it look, at the end of every step, whether it touches any entity of a list, and do
   something with it: rectangles first, then cell by cell. `onNear(entities, distance, action)` does
   the same with those that are close, and `Entity.onCollision(ones, others, action)` sets one rule for a whole list. `setSolid()` leaves a
-  piece out, such as a flame. The animations start with the
+  piece out, such as a flame, and `setHitRadius()` forgives the brushes. The animations start with the
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the entity.
-- Choose which edges of the world are joined where `Game` makes the `CellGrid`: `Wrap.NONE`, `EW` or `ALL`.
+- For a game of squares, make a `Board` and ask it `isCentered()` before turning and `hasSquareAhead()` before
+  setting out.
+- Choose which edges of the world are joined in the method `wrap()` of your `Game`: `Wrap.NONE`, `EW` or `ALL`.
 - Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
-  its `stamp`, inside `Simulation.paintImages()`; derive variants with its other methods (mirrors, rotations, region copies).
+  its `stamp`, after `CellGrid.paint()`, as in `paintImages()` of the examples; derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
   audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it,
   `slide(instrument, fromHz, toHz, ms)` for one that changes pitch, and `start(instrument, hz)`
   / `stop(instrument)` for one that lasts. Pass `Sound.SILENT` to run without
   audio.
-- Make a new sound by adding a line to `Sound.Instrument`: a wave and four numbers from
-  0 to 15.
+- Make a new sound with `new Instrument(wave, attack, decay, sustain, release)`, a wave and four numbers from
+  0 to 15, as a constant of the entity that plays it, as `Head` does with its steps. `Sound.Instrument` has
+  some ready for any game.
 - Add colours to `Palette` and use their indices in the background and the
   drawing helpers.
 - Adjust `TICK_NANOS` in `Game.FrameTimer` to change the simulation speed.

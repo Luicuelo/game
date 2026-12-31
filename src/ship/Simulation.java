@@ -1,31 +1,46 @@
-package game;
+package ship;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
-import game.Entities.Bullet;
-import game.Entities.Ship;
-import game.Entities.Target;
-import game.Keyboard.Key;
+import engine.CellGrid;
+import engine.Direction;
+import engine.Entity;
+import engine.Keyboard;
+import engine.Keyboard.Key;
+import engine.Mouse;
+import engine.Rules;
+import engine.Sound;
+
+import ship.Entities.Bullet;
+import ship.Entities.Ship;
+import ship.Entities.Target;
 
 /**
- * The rules of the game, to be replaced when building another one. This example is the smallest that
- * uses every part: a ship flies and fires at some targets, which explode and appear somewhere else.
+ * The rules of this example: a ship flies and fires at some targets, which explode and appear somewhere else.
  * What the player does becomes what the ship wants, and here it is decided what happens when things
  * touch. How each thing looks, moves and sounds is in its own class: {@link Ship}, {@link Bullet} and
- * {@link Target}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
+ * {@link Target}. W or UP thrusts, the mouse steers, or A and D or the arrows in keyboard mode, and the
+ * mouse button or SPACE fires.
  */
-final class Simulation {
+final class Simulation implements Rules {
     private final CellGrid cells;
     private final Entities entities;
     private final Ship ship;
     private final List<Target> targets;
     private final Keyboard keyboard;
     private final Mouse mouse;
+    /** Whether the player turns the ship with the keys instead of the mouse. */
+    private final BooleanSupplier keyboardMode;
+    /** In keyboard mode, where the keys want the ship to look, and the first tick when they can turn it again. */
+    private Direction keyboardAim;
+    private long nextTurnTick;
 
-    Simulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
+    Simulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse, BooleanSupplier keyboardMode) {
         this.cells = cells;
         this.keyboard = keyboard;
         this.mouse = mouse;
+        this.keyboardMode = keyboardMode;
         sound.stopAll();
         entities = new Entities(cells, sound);
         ship = entities.ship();
@@ -39,7 +54,13 @@ final class Simulation {
         ship.onCollision(targets, target -> target.setState(Target.State.EXPLODING));
     }
 
-    void step(long iterations) {
+    @Override
+    public void step(long iterations) {
+        if (keyboardMode.getAsBoolean()) {
+            moveMouseWithKeys(iterations);
+        } else {
+            keyboardAim = null;
+        }
         ship.thrust(keyboard.isDown(Key.UP) || keyboard.isDown(Key.W));
         if (mouse.isKnown()) {
             ship.aimAt(mouse.column(), mouse.row());
@@ -63,24 +84,29 @@ final class Simulation {
         }
     }
 
-    /** Where the ship looks. */
-    Direction shipDirection() {
-        return ship.direction();
-    }
-
     /**
-     * A cell very far from the ship in a direction, past the edge of the world: going to it is going that way.
-     *
-     * @return the column and the row, in that order
+     * The keyboard mode: D or RIGHT, and A or LEFT, move the mouse round the ship, one direction every five
+     * ticks while held. The mouse is always far ahead of where the ship has to look.
      */
-    int[] farCell(Direction direction) {
+    private void moveMouseWithKeys(long iterations) {
+        if (keyboardAim == null) {
+            keyboardAim = ship.direction();    // the mode has just begun: it goes on as it is
+        }
+        boolean right = keyboard.isDown(Key.D) || keyboard.isDown(Key.RIGHT);
+        boolean left = keyboard.isDown(Key.A) || keyboard.isDown(Key.LEFT);
+        if ((right || left) && iterations >= nextTurnTick) {
+            keyboardAim = right ? keyboardAim.rotate() : keyboardAim.antiRotate();
+            nextTurnTick = iterations + 5;
+        }
+        // A cell past the edge of the world: going to it is going that way.
         int distance = cells.columns() + cells.rows();
-        return new int[] {(int) Math.round(ship.column() + direction.dx() * distance),
-                (int) Math.round(ship.row() + direction.dy() * distance)};
+        mouse.moveTo((int) Math.round(ship.column() + keyboardAim.dx() * distance),
+                (int) Math.round(ship.row() + keyboardAim.dy() * distance));
     }
 
     /** Paints the whole picture into the grid: the entities over the background, and the images on top. */
-    void paint() {
+    @Override
+    public void paint() {
         entities.paint();
         cells.paint();    // mixes the layers: all that has been stamped until now
         paintImages();

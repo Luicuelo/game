@@ -1,7 +1,7 @@
-package game;
+package engine;
 
 /** Where the mouse is right now, in cells, and whether a button is held down. */
-final class Mouse {
+public final class Mouse {
     private int column;
     private int row;
     /** Whether it has moved over the world yet: until then nobody knows where it is. */
@@ -9,41 +9,41 @@ final class Mouse {
     private boolean down;
 
     /** The mouse has just moved to a cell. */
-    void moveTo(int column, int row) {
+    public void moveTo(int column, int row) {
         this.column = column;
         this.row = row;
         known = true;
     }
 
     /** A button has just been pressed. */
-    void press() {
+    public void press() {
         down = true;
     }
 
     /** A button has just been released. */
-    void release() {
+    public void release() {
         down = false;
     }
 
-    int column() {
+    public int column() {
         return column;
     }
 
-    int row() {
+    public int row() {
         return row;
     }
 
-    boolean isKnown() {
+    public boolean isKnown() {
         return known;
     }
 
     /** Whether a button is held down right now. */
-    boolean isDown() {
+    public boolean isDown() {
         return down;
     }
 
     /** Forgets where it was and its buttons: the world starts over. */
-    void clear() {
+    public void clear() {
         known = false;
         down = false;
     }

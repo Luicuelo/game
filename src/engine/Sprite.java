@@ -1,4 +1,4 @@
-package game;
+package engine;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -16,7 +16,7 @@ import java.util.Map;
  * <p>It never changes once built, so all the entities that look the same share one sprite. Where
  * it is, which way it faces and which frame it shows belong to the {@link Entity}.
  */
-final class Sprite {
+public final class Sprite {
 
     /**
      * Bitmaps as {@code bitmaps[bitmap][x][y]}. Every value is the intensity of one cell from
@@ -34,7 +34,7 @@ final class Sprite {
      * @param bitmaps intensities of the picture, indexed bitmap, x, y
      * @param colors  colour of each frame
      */
-    Sprite(int[][][] bitmaps, Palette[] colors) {
+    public Sprite(int[][][] bitmaps, Palette[] colors) {
         this.bitmaps = bitmaps;
         this.colors = colors;
         for (Direction direction : Direction.values()) {
@@ -43,25 +43,25 @@ final class Sprite {
     }
 
     /** Frames of the animation: one for a still picture. */
-    int frameCount() {
+    public int frameCount() {
         return colors.length;
     }
 
     /** Marks the first bitmap of a direction; {@link #bitmapOf} counts from it from then on. */
-    void setFirstBitmapForDirection(Direction direction, int bitmap) {
+    public void setFirstBitmapForDirection(Direction direction, int bitmap) {
         firstBitmapForDirection.put(direction, bitmap);
     }
 
     /** Bitmap that paints a frame of the animation in the given direction. */
-    int bitmapOf(Direction direction, int frame) {
+    public int bitmapOf(Direction direction, int frame) {
         return firstBitmapForDirection.get(direction) + frame;
     }
 
-    int getWidth(int bitmap) {
+    public int getWidth(int bitmap) {
         return bitmaps[bitmap].length;
     }
 
-    int getHeight(int bitmap) {
+    public int getHeight(int bitmap) {
         return bitmaps[bitmap][0].length;
     }
 
@@ -69,12 +69,12 @@ final class Sprite {
      * Colour of a bitmap: that of its frame, which is the position of the bitmap in the group of
      * its direction, counted from the first.
      */
-    Palette colorOf(int bitmap) {
+    public Palette colorOf(int bitmap) {
         return colors[bitmap % colors.length];
     }
 
     /** Intensity of one cell of one bitmap, between 0 and 255, as the picture was drawn. */
-    int getIntensity(int bitmap, int cellX, int cellY) {
+    public int getIntensity(int bitmap, int cellX, int cellY) {
         return bitmaps[bitmap][cellX][cellY];
     }
 }

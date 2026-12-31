@@ -3,9 +3,11 @@ DISEÑO DE LOS SPRITES
 
 Cómo pasa un dibujo hecho con letras a ser una nave que gira en la pantalla.
 
-El código está en cinco clases:
+El código está en seis clases. Drawings y Sprites son de cada juego (aquí, los de la nave,
+en el paquete ship), y las demás del motor, en el paquete engine:
 
   Drawings        los dibujos, hechos con letras
+  Sprites         dice qué dibujos, colores y direcciones tiene cada sprite del juego
   SpriteBuilder   lee los dibujos, los gira y crea los sprites
   Sprite          guarda el resultado: formas y colores. No cambia nunca
   Entity          un objeto del juego: qué sprites usa, dónde está, hacia dónde mira y
@@ -216,6 +218,19 @@ las agujas del reloj:
 Es lo que calcula:  i * directionCount / 16,  con división entera.
 
 
+Cuando girar no basta                                       (spriteOfViews)
+
+La cabeza de la oruga no es la misma girada: de espaldas no se le ven ojos, de frente dos y de
+perfil uno. spriteOfViews recibe un dibujo para cada vista (norte, este, sur y oeste) y no gira
+nada. Se guarda y se reparte como un sprite de 4 direcciones.
+
+El perfil oeste es el este reflejado: mirrored() cambia la izquierda por la derecha. No sirve
+girarlo 180 grados, porque quedaría boca abajo.
+
+Sus patas van siempre debajo en la pantalla, mire adonde mire. Una pieza normal gira alrededor
+del ancla con el rumbo, como la llama de la nave; con addFixedPiece() se queda en su sitio.
+
+
 7. EL GIRO                                                  (turn)
 ----------
 
@@ -359,6 +374,10 @@ recorre en ese orden. Ninguna entidad pinta a otra.
      Si en la celda ya había un punto más fuerte, se queda su color y la intensidad
      pasa a ser la media de las dos.
 
+  Para chocar cuentan esas mismas celdas pintadas, salvo que la entidad tenga una zona de choque
+  (setHitRadius): entonces cuenta un cuadrado alrededor del ancla. La oruga la usa porque sus
+  segmentos se rozan al girar, y rozarse no es morderse.
+
   Después paint une las tres capas, background, cells e intensities, en
   picture, que guarda un color por celda, y vacía intensities para el cuadro siguiente.
   WorldRenderer dibuja picture en la pantalla ampliada: cada celda, un bloque de píxeles.
@@ -373,7 +392,7 @@ ejemplo; EW, la derecha con la izquierda; o ALL, también arriba con abajo.
 9. CÓMO AÑADIR UN OBJETO NUEVO
 ------------------------------
 
-Un dibujo en Drawings y un método en SpriteBuilder. Por ejemplo, un ovni que no gira.
+Un dibujo en Drawings y un método en Sprites. Por ejemplo, un ovni que no gira.
 
 En Drawings:
 
@@ -386,11 +405,11 @@ En Drawings:
           "   ##     ##   "
   };
 
-En SpriteBuilder:
+En Sprites:
 
   static Sprite ufo(int scale) {
-      return spriteOf(
-              new int[][][] {cellsOf(Drawings.UFO)},  // un dibujo por frame
+      return SpriteBuilder.spriteOf(
+              new String[][] {Drawings.UFO},          // un dibujo por frame
               new Palette[] {Palette.PURPLE},         // un color por frame
               1,                                      // direcciones: 16, 8, 4 o 1
               scale);

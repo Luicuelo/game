@@ -1,8 +1,8 @@
-package game;
+package ship;
 
 /**
  * The pictures of the game, drawn as text: one character per cell, which says how strongly the cell
- * is painted. {@link SpriteBuilder} turns them into sprites, which is where they get their colours.
+ * is painted. {@link Sprites} turns them into sprites, which is where they get their colours.
  *
  * <pre>
  *   #      100%, the contour
@@ -101,48 +101,4 @@ final class Drawings {
             "  ##.......##  ",
             "    #######    "
     }};
-
-    /** What is left of a thing when it is hit: rays that shrink towards the centre, long, then short, and a bubble. */
-    static final String[][] EXPLOSION = {{
-            "        ##        ",
-            "        ##        ",
-            "  ##    ##    ##  ",
-            "  ##    ##    ##  ",
-            "    ##  ##  ##    ",
-            "    ##  ##  ##    ",
-            "                  ",
-            "                  ",
-            "######      ######",
-            "######      ######",
-            "                  ",
-            "                  ",
-            "    ##  ##  ##    ",
-            "    ##  ##  ##    ",
-            "  ##    ##    ##  ",
-            "  ##    ##    ##  ",
-            "        ##        ",
-            "        ##        "
-            }, {
-            "      ##      ",
-            "      ##      ",
-            "  ##  ##  ##  ",
-            "  ##  ##  ##  ",
-            "              ",
-            "              ",
-            "####      ####",
-            "####      ####",
-            "              ",
-            "              ",
-            "  ##  ##  ##  ",
-            "  ##  ##  ##  ",
-            "      ##      ",
-            "      ##      "
-            }, {
-            "  ##  ",
-            "  ##  ",
-            "##  ##",
-            "##  ##",
-            "  ##  ",
-            "  ##  "
-            }};
 }

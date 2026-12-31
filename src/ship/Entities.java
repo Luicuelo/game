@@ -1,4 +1,4 @@
-package game;
+package ship;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -6,7 +6,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import game.Sound.Instrument;
+import engine.CellGrid;
+import engine.CommonDrawings;
+import engine.Direction;
+import engine.Entity;
+import engine.Palette;
+import engine.Sound;
+import engine.Sound.Instrument;
+import engine.Sound.Instrument.Wave;
+import engine.Sprite;
+import engine.SpriteBuilder;
 
 /**
  * The things of this game, to be replaced when building another one: {@link Ship}, {@link Bullet} and
@@ -88,6 +97,8 @@ final class Entities {
 
         /** Ticks between one move and the next with the thruster off. */
         private static final int TICKS_PER_MOVE = 5;
+        /** The thruster: a steady hiss, for {@link Sound#start}. */
+        private static final Instrument ENGINE = new Instrument(Wave.NOISE, 2, 0, 7, 6);
 
         /** Its bullets, whatever each one is doing. */
         final List<Bullet> bullets = new ArrayList<>();
@@ -98,9 +109,9 @@ final class Entities {
         private Ship(CellGrid cells, Sound sound, int scale) {
             super(cells, TICKS_PER_MOVE, 1, 3);    // it turns every three ticks: with more, it feels heavier
             this.sound = sound;
-            Sprite hull = SpriteBuilder.hull(scale);
+            Sprite hull = Sprites.hull(scale);
             addPiece(Part.HULL, hull, 0, 0);
-            addPiece(Part.FLAME, SpriteBuilder.flame(scale), 0, hull.getHeight(0), 2);    // one hull below
+            addPiece(Part.FLAME, Sprites.flame(scale), 0, hull.getHeight(0), 2);    // one hull below
             setSolid(Part.FLAME, false);
             pilot.allowSixteenDirections();
             face(Direction.E);
@@ -113,12 +124,12 @@ final class Entities {
 
         /** What the ship shows, how fast it wants to go and what it sounds on entering each state. */
         @Override
-        void enter(Entity.State next) {
+        protected void enter(Entity.State next) {
             switch ((State) next) {
                 case NORMAL -> {
                     showOnly(Part.HULL);
                     pilot.setTargetTicksPerMove(TICKS_PER_MOVE);
-                    sound.stop(Instrument.ENGINE);
+                    sound.stop(ENGINE);
                 }
                 case THRUSTING -> {
                     showOnly(Part.HULL, Part.FLAME);
@@ -128,9 +139,9 @@ final class Entities {
         }
 
         @Override
-        boolean step(long iterations) {
+        public boolean step(long iterations) {
             if (state() == State.THRUSTING) {
-                sound.start(Instrument.ENGINE, 1500);    // on every tick: a pause silences it
+                sound.start(ENGINE, 1500);    // on every tick: a pause silences it
             }
             for (Bullet bullet : bullets) {
                 bullet.step(iterations);
@@ -174,6 +185,9 @@ final class Entities {
         /** The only piece of the bullet. */
         private enum Part { STICK }
 
+        /** The shot: hard, it starts loud and dies away. It is played with {@link Sound#slide}. */
+        private static final Instrument LASER = new Instrument(Wave.PULSE, 0, 8, 2, 0);
+
         /** The states of a bullet: waiting in the ship, or in flight. Both last until told otherwise. */
         enum State implements Entity.State {
             READY, FLYING;
@@ -195,7 +209,7 @@ final class Entities {
         private Bullet(Ship ship, int scale) {
             super(ship.cells, 1, 0,    // it moves on every tick, but only once it is fired
                     1, 1);    // it turns on every tick, but too little to come back to the mouse
-            addPiece(Part.STICK, SpriteBuilder.bullet(scale), 0, 0);
+            addPiece(Part.STICK, Sprites.bullet(scale), 0, 0);
             this.ship = ship;
             pilot.allowAnyAngle();
             setState(State.READY);
@@ -203,7 +217,7 @@ final class Entities {
 
         /** Only in flight is it seen, and only what is seen collides. */
         @Override
-        void enter(Entity.State next) {
+        protected void enter(Entity.State next) {
             switch ((State) next) {
                 case READY -> {
                     showOnly();    // nothing
@@ -213,7 +227,7 @@ final class Entities {
                     showOnly(Part.STICK);
                     setCellsPerMove(3);
                     leaveFromNose();
-                    ship.sound.slide(Instrument.LASER, 820, 110, 280);
+                    ship.sound.slide(LASER, 820, 110, 280);
                 }
             }
         }
@@ -230,7 +244,7 @@ final class Entities {
 
         /** A bullet that leaves the world can be fired again. */
         @Override
-        boolean step(long iterations) {
+        public boolean step(long iterations) {
             boolean moved = super.step(iterations);
             if (state() == State.FLYING && hasCrossedEdge()) {
                 setState(State.READY);
@@ -249,7 +263,7 @@ final class Entities {
 
         /** The states of the target: whole until it is hit, and exploding, as long as the frames of its explosion. */
         enum State implements Entity.State {
-            WHOLE(0), EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS);
+            WHOLE(0), EXPLODING(CommonDrawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS);
 
             private final int ticks;
 
@@ -274,14 +288,14 @@ final class Entities {
         private Target(CellGrid cells, Sound sound, int scale) {
             super(cells, 1, 0);    // it never moves
             this.sound = sound;
-            addPiece(Part.RINGS, SpriteBuilder.target(scale), 0, 0, 30);
+            addPiece(Part.RINGS, Sprites.target(scale), 0, 0, 30);
             addPiece(Part.EXPLOSION, SpriteBuilder.explosion(Palette.LIME, scale), 0, 0, EXPLOSION_FRAME_TICKS);
             setSolid(Part.EXPLOSION, false);
             setState(State.WHOLE);
         }
 
         @Override
-        void enter(Entity.State next) {
+        protected void enter(Entity.State next) {
             switch ((State) next) {
                 case WHOLE -> {
                     showOnly(Part.RINGS);

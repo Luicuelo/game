@@ -1,0 +1,43 @@
+package snake;
+
+import static engine.SpriteBuilder.mirrored;
+
+import engine.Palette;
+import engine.Sprite;
+import engine.SpriteBuilder;
+
+/** The sprites of this game: its {@link Drawings} with their colours. In all, the scale is the cells of a bitmap per cell of the drawing. */
+final class Sprites {
+    private Sprites() {
+    }
+
+    /** The top of the head: no eyes from behind, two from the front and one in profile. */
+    static Sprite head(int scale) {
+        return SpriteBuilder.spriteOfViews(new String[][][] {
+                {Drawings.HEAD_BACK}, {Drawings.HEAD_SIDE}, {Drawings.HEAD_FRONT}, {mirrored(Drawings.HEAD_SIDE)}
+        }, new Palette[] {Palette.LIME}, scale);
+    }
+
+    /** The top of a segment: the bright V of its back from behind, the belly from the front, and plain sides. */
+    static Sprite body(int scale) {
+        return SpriteBuilder.spriteOfViews(new String[][][] {
+                {Drawings.BODY_BACK}, {Drawings.BODY_SIDE}, {Drawings.BODY_FRONT}, {mirrored(Drawings.BODY_SIDE)}
+        }, new Palette[] {Palette.LIME}, scale);
+    }
+
+    /**
+     * The legs walking, three frames: both on the ground, right raised and left raised. To the west,
+     * the mirror of a raised leg is the other one, so those two frames change places.
+     */
+    static Sprite legs(int scale) {
+        String[][] side = Drawings.LEGS_SIDE;
+        return SpriteBuilder.spriteOfViews(new String[][][] {
+                Drawings.LEGS, side, Drawings.LEGS, {mirrored(side[0]), mirrored(side[2]), mirrored(side[1])}
+        }, new Palette[] {Palette.LIME, Palette.LIME, Palette.LIME}, scale);
+    }
+
+    /** The apple: one red frame, the same whichever way it faces. */
+    static Sprite apple(int scale) {
+        return SpriteBuilder.spriteOf(new String[][] {Drawings.APPLE}, new Palette[] {Palette.RED}, 1, scale);
+    }
+}

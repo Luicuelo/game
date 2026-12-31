@@ -1,4 +1,4 @@
-package game;
+package engine;
 
 /**
  * Takes an entity to what it wants. The entity only knows how it is now; the pilot knows the heading
@@ -12,7 +12,7 @@ package game;
  * picture faces the closest of the sixteen directions.
  * </ul>
  */
-final class EntityPilot {
+public final class EntityPilot {
     private final Entity entity;
     /** Ticks between one turn and the next. */
     private final int ticksPerTurn;
@@ -36,38 +36,38 @@ final class EntityPilot {
     }
 
     /** Lets the entity take the sixteen directions, not only the eight main ones. */
-    void allowSixteenDirections() {
+    public void allowSixteenDirections() {
         degreesApart = Direction.DEGREES_APART;
     }
 
     /** Lets the entity move at any angle. */
-    void allowAnyAngle() {
+    public void allowAnyAngle() {
         degreesApart = 0;
     }
 
     /** The speed to reach: the fewer ticks between moves, the faster. */
-    void setTargetTicksPerMove(int ticks) {
+    public void setTargetTicksPerMove(int ticks) {
         targetTicksPerMove = ticks;
     }
 
     /** The entity wants the heading it has now: it goes straight on. */
-    void keepHeading() {
+    public void keepHeading() {
         targetHeading = entity.heading;
     }
 
     /** Go towards a cell. */
-    void aimAt(int x, int y) {
+    public void aimAt(int x, int y) {
         double degrees = degreesTowards(x, y);
         targetHeading = degreesApart == 0 ? degrees : Math.round(degrees / degreesApart) * degreesApart;
     }
 
     /** Gives the entity at once the heading it wants, without waiting for its turns. */
-    void turnAtOnce() {
+    public void turnAtOnce() {
         entity.heading = targetHeading;
     }
 
     /** When it is time, turns the entity towards the heading it wants, the short way round. */
-    void turn(long iterations) {
+    public void turn(long iterations) {
         if (iterations % ticksPerTurn == 0) {
             double degrees = shortTurn(entity.heading, targetHeading);
             entity.heading += Math.max(-degreesPerTurn, Math.min(degreesPerTurn, degrees));
@@ -75,7 +75,7 @@ final class EntityPilot {
     }
 
     /** At each move, brings the speed of the entity one tick closer to the one it wants. */
-    void changeSpeed() {
+    public void changeSpeed() {
         entity.ticksPerMove += Integer.signum(targetTicksPerMove - entity.ticksPerMove);
     }
 

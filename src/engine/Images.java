@@ -1,4 +1,4 @@
-package game;
+package engine;
 
 import java.net.URL;
 
@@ -15,7 +15,7 @@ import javafx.scene.image.WritableImage;
  * never stops the game. The operations are plain loops over the pixels: they return a new image and
  * leave the source untouched.
  */
-final class Images {
+public final class Images {
 
     private Images() {
         // Static procedures only.
@@ -27,7 +27,7 @@ final class Images {
      * @param path absolute path inside the classpath, extension included
      * @return the image, or {@code null} when it cannot be loaded
      */
-    static Image load(String path) {
+    public static Image load(String path) {
         try {
             URL resource = Images.class.getResource(path);
             if (resource != null) {
@@ -47,7 +47,7 @@ final class Images {
      * @param source image to mirror
      * @return a new image, same size, mirrored left to right
      */
-    static Image mirrorHorizontally(Image source) {
+    public static Image mirrorHorizontally(Image source) {
         int width = (int) source.getWidth();
         int height = (int) source.getHeight();
         PixelReader reader = source.getPixelReader();
@@ -69,7 +69,7 @@ final class Images {
      * @param source image to mirror
      * @return a new image, same size, mirrored top to bottom
      */
-    static Image mirrorVertically(Image source) {
+    public static Image mirrorVertically(Image source) {
         int width = (int) source.getWidth();
         int height = (int) source.getHeight();
         PixelReader reader = source.getPixelReader();
@@ -96,7 +96,7 @@ final class Images {
      *                     negative values turn counter-clockwise
      * @return a new image; the source itself when the turn is a multiple of four
      */
-    static Image rotateClockwise(Image source, int quarterTurns) {
+    public static Image rotateClockwise(Image source, int quarterTurns) {
         int turns = Math.floorMod(quarterTurns, 4);
         Image rotated = source;
         for (int i = 0; i < turns; i++) {
@@ -115,7 +115,7 @@ final class Images {
      * @return a new image holding the region
      * @throws IllegalArgumentException if the size is not positive
      */
-    static WritableImage copyRegion(PixelReader source, int startX, int startY, int size) {
+    public static WritableImage copyRegion(PixelReader source, int startX, int startY, int size) {
         if (size <= 0) {
             throw new IllegalArgumentException("Region size must be positive, got " + size);
         }
@@ -147,11 +147,11 @@ final class Images {
      * A picture loaded as a JavaFX image that stamps itself onto a {@link CellGrid}, one pixel per
      * cell. Keeping it outside the grid leaves the grid free of any dependency on the toolkit.
      */
-    static final class CellImage {
+    public static final class CellImage {
         private final Image image;
 
         /** @param image picture to stamp, read pixel by pixel */
-        CellImage(Image image) {
+        public CellImage(Image image) {
             this.image = image;
         }
 
@@ -159,13 +159,13 @@ final class Images {
          * Writes the image over the cells its pixels cover, one pixel per cell, with the same edges
          * as {@link CellGrid#stamp}. A fully transparent pixel leaves the cell alone; a
          * semi-transparent one mixes its colour into the colour already painted, by its alpha; an
-         * opaque one replaces it. It goes in {@code Simulation.paintImages}.
+         * opaque one replaces it. It goes after {@link CellGrid#paint}, which would erase it.
          *
          * @param cells the grid to stamp on
          * @param left  column of the grid where the first column of the image falls
          * @param top   row of the grid where the first row of the image falls
          */
-        void stamp(CellGrid cells, int left, int top) {
+        public void stamp(CellGrid cells, int left, int top) {
             PixelReader reader = image.getPixelReader();
             int imageWidth = (int) image.getWidth();
             int imageHeight = (int) image.getHeight();

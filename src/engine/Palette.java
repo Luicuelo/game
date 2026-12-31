@@ -1,4 +1,4 @@
-package game;
+package engine;
 
 import java.util.Arrays;
 
@@ -8,7 +8,7 @@ import java.util.Arrays;
  * no dependency on the graphics toolkit: the rules and the picture share this table, and only the
  * renderer needs JavaFX. The bytes of each entry are the same ones the named JavaFX colours give.
  */
-enum Palette {
+public enum Palette {
     /** Index 0: what an empty grid shows. */
     BACKGROUND(0, 0x000000),
     RED(1, 0xFF0000),
@@ -61,17 +61,17 @@ enum Palette {
     }
 
     /** The colour an index names; indices without a name give the background. */
-    static Palette of(int index) {
+    public static Palette of(int index) {
         return BY_INDEX[index & 0xFF];
     }
 
     /** Index of the colour: 0, 1, 2... */
-    int getIndex() {
+    public int getIndex() {
         return index;
     }
 
     /** The four BGRA bytes of the colour. */
-    byte[] getBytes() {
+    public byte[] getBytes() {
         return bytes;
     }
 }

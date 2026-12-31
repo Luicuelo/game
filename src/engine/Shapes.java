@@ -1,15 +1,15 @@
-package game;
+package engine;
 
 /**
  * Points, lines, rectangles and circles over the background of a {@link CellGrid}, in palette indices.
  * This game does not use them: they are here for the next one.
  */
-final class Shapes {
+public final class Shapes {
     private Shapes() {
     }
 
     /** Paints one cell with the given palette index. */
-    static void drawPoint(CellGrid cells, int cellX, int cellY, int value) {
+    public static void drawPoint(CellGrid cells, int cellX, int cellY, int value) {
         requirePaletteValue(value);
         cells.setBackground(cellX, cellY, value);
     }
@@ -18,7 +18,7 @@ final class Shapes {
      * Traces a line between two cells with Bresenham's algorithm, with the
      * edges of {@link CellGrid}.
      */
-    static void drawLine(CellGrid cells, int x0, int y0, int x1, int y1, int value) {
+    public static void drawLine(CellGrid cells, int x0, int y0, int x1, int y1, int value) {
         requirePaletteValue(value);
         int dx = Math.abs(x1 - x0);
         int dy = Math.abs(y1 - y0);
@@ -51,7 +51,7 @@ final class Shapes {
      * @param rectWidth  width in cells, greater than zero
      * @param rectHeight height in cells, greater than zero
      */
-    static void drawRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, int value) {
+    public static void drawRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, int value) {
         requirePositiveExtent(rectWidth, "Width");
         requirePositiveExtent(rectHeight, "Height");
         int right = cellX + rectWidth - 1;
@@ -63,7 +63,7 @@ final class Shapes {
     }
 
     /** Fills a whole rectangle. */
-    static void fillRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, int value) {
+    public static void fillRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, int value) {
         requirePaletteValue(value);
         requirePositiveExtent(rectWidth, "Width");
         requirePositiveExtent(rectHeight, "Height");
@@ -74,7 +74,7 @@ final class Shapes {
     }
 
     /** Draws the outline of a circle with the midpoint algorithm. */
-    static void drawCircle(CellGrid cells, int centerX, int centerY, int radius, int value) {
+    public static void drawCircle(CellGrid cells, int centerX, int centerY, int radius, int value) {
         requirePaletteValue(value);
         requireRadius(radius);
         int x = radius;
@@ -101,7 +101,7 @@ final class Shapes {
     }
 
     /** Fills a circle with horizontal spans. */
-    static void fillCircle(CellGrid cells, int centerX, int centerY, int radius, int value) {
+    public static void fillCircle(CellGrid cells, int centerX, int centerY, int radius, int value) {
         requirePaletteValue(value);
         requireRadius(radius);
         int x = radius;
