@@ -16,7 +16,10 @@ The engine is one package, `engine`, and there are two examples that use it, one
 In both, `Start` goes full screen and `Pause` leaves it, `Iteration` advances a single tick and `Reset` starts
 again; `Enter` presses `Start` and `Esc` presses `Reset`.
 
-It is meant to be copied: each game takes its own copy, keeps `engine` and `resid`, and replaces the examples.
+To begin a game of your own there is a third package, **`newgame`**: the same classes as the examples, but empty.
+It runs as it is, and shows a world with nothing in it.
+
+It is meant to be copied: each game takes its own copy, keeps `engine` and `resid`, and fills in `newgame`.
 
 There is no build tool: the project is compiled with plain `javac` and run with
 `java`, pointing `--module-path` at a local JavaFX SDK.
@@ -71,11 +74,11 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `GameSound` | Implements `Sound`: plays the audio files from `/engine/sounds/` through JavaFX, and leaves the instruments to `Synthesizer` |
 | `resid` (package) | reSID, the emulator of the SID; see [Credits](#credits) |
 
-Each example has the same classes:
+Each example has the same classes, and so does `newgame`:
 
 | Class | What it does |
 |-------|--------------|
-| `ShipGame`, `SnakeGame` | The one to run: it extends `Game` |
+| `ShipGame`, `SnakeGame`, `NewGame` | The one to run: it extends `Game` |
 | `Simulation` | The rules: what the player does, what happens when things touch, the lives and the score |
 | `Entities` | The factory of its entities, which are its nested classes: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... It keeps them in layers, and `paint()` paints them in the order of the enum `Layer` |
 | `Drawings`, `Sprites` | Its pictures as text, and the same with their colours, as sprites |
@@ -118,7 +121,7 @@ its full path.
 Windows (PowerShell):
 
 ```powershell
-javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\engine\*.java src\ship\*.java src\snake\*.java src\resid\*.java
+javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\engine\*.java src\ship\*.java src\snake\*.java src\newgame\*.java src\resid\*.java
 Copy-Item -Recurse src\engine\sounds build\engine\sounds
 Copy-Item src\engine\game.css build\engine
 ```
@@ -126,7 +129,7 @@ Copy-Item src\engine\game.css build\engine
 Linux (bash):
 
 ```bash
-javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/engine/*.java src/ship/*.java src/snake/*.java src/resid/*.java
+javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/engine/*.java src/ship/*.java src/snake/*.java src/newgame/*.java src/resid/*.java
 cp -r src/engine/sounds build/engine/
 cp src/engine/game.css build/engine/
 ```
@@ -150,7 +153,7 @@ Linux (bash):
 java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build ship.ShipGame
 ```
 
-For the other example, run `snake.SnakeGame` instead. Named parameters are appended after the main class:
+For the other example, run `snake.SnakeGame` instead, and for the empty game, `newgame.NewGame`. Named parameters are appended after the main class:
 
 | Parameter     | Default | Meaning                    |
 |---------------|---------|----------------------------|
@@ -176,16 +179,17 @@ src/
         sounds/            audio files (.wav)
     ship/                  example: a ship that fires at targets; run ShipGame
     snake/                 example: the caterpillar; run SnakeGame
+    newgame/               an empty game, to begin yours; run NewGame
     resid/                 emulator of the SID chip, unchanged
 build/                     compiled classes and resources (generated, not versioned)
 ```
 
 ## Building your own game
 
-- Copy the project and give it the name of your game. Copy the example that is closer to it, `ship` if things
-  move freely or `snake` if they go from square to square, to a package of its own, and delete the examples.
-- Write a class that extends `Game`, with `title()` and `newRules()`, as `SnakeGame` does.
-- Write your `Simulation`, which implements `Rules`: `step(iterations)` advances the game and
+- Copy the project and begin in the package `newgame`: rename it and its class `NewGame`, and put your title in
+  `title()`. Look at the examples while you write, `ship` if things move freely or `snake` if they go from square
+  to square; nothing depends on them, so they can be deleted at any time.
+- Fill in `Simulation`, which implements `Rules`: `step(iterations)` advances the game and
   `paint()` paints what the world should show into the grid. The animation loop
   of `Game` calls them.
 - Draw pictures as text in `Drawings` and add a method to `Sprites` that

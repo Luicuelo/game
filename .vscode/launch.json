@@ -3,24 +3,24 @@
     "configurations": [
         {
             "type": "java",
-            "name": "Ship",
+            "name": "newgame",
             "request": "launch",
-            "mainClass": "ship.ShipGame",
-            "vmArgs": "--module-path \"C:\\Program Files\\Java\\javafx-sdk-21.0.8\\lib\" --add-modules javafx.controls,javafx.graphics,javafx.media"
+            "mainClass": "newgame.NewGame",
+            "vmArgs": "--module-path /opt/java/javafx-sdk/lib --add-modules javafx.controls,javafx.graphics"
         },
         {
             "type": "java",
-            "name": "Snake",
+            "name": "snake",
             "request": "launch",
             "mainClass": "snake.SnakeGame",
-            "vmArgs": "--module-path \"C:\\Program Files\\Java\\javafx-sdk-21.0.8\\lib\" --add-modules javafx.controls,javafx.graphics,javafx.media"
+            "vmArgs": "--module-path /opt/java/javafx-sdk/lib --add-modules javafx.controls,javafx.graphics"
         },
         {
             "type": "java",
-            "name": "Current File",
+            "name": "ship",
             "request": "launch",
-            "mainClass": "${file}",
-            "vmArgs": "--module-path \"C:\\Program Files\\Java\\javafx-sdk-21.0.8\\lib\" --add-modules javafx.controls,javafx.graphics,javafx.media"
+            "mainClass": "ship.ShipGame",
+            "vmArgs": "--module-path /opt/java/javafx-sdk/lib --add-modules javafx.controls,javafx.graphics"
         }
     ]
 }
