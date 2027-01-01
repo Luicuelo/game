@@ -1,5 +1,5 @@
-package marsh;
 
+package marsh;
 import engine.Palette;
 import engine.Sprite;
 import engine.SpriteBuilder;

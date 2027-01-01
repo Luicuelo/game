@@ -71,7 +71,7 @@ public class Entity {
     private record AheadRule<T extends Entity>(List<T> others, Consumer<T> action) {
         void check(Entity entity) {
             for (T other : others) {
-                if (other != entity && entity.wouldTouch(other)) {
+                if (other != entity && entity.wouldTouch(other, columnStep(entity.heading), rowStep(entity.heading))) {
                     action.accept(other);
                 }
             }
@@ -318,12 +318,12 @@ public class Entity {
         }
     }
 
-    /** Whether it would touch another entity one cell further on. The entity does not move. */
-    private boolean wouldTouch(Entity other) {
+    /** Whether it would touch another entity a step away. The entity does not move. */
+    private boolean wouldTouch(Entity other, double columnStep, double rowStep) {
         double oldColumn = column;
         double oldRow = row;
-        column = insideColumn(column + columnStep(heading));
-        row = insideRow(row + rowStep(heading));
+        column = insideColumn(column + columnStep);
+        row = insideRow(row + rowStep);
         try {
             return touches(other);
         } finally {
@@ -366,8 +366,15 @@ public class Entity {
      * sends it back to the other side, and one above or below, down or up.
      */
     public void bounce(Material material) {
-        boolean beside = wouldTouch(material, columnStep(heading), 0);
-        boolean aboveOrBelow = wouldTouch(material, 0, rowStep(heading));
+        bounce(wouldTouch(material, columnStep(heading), 0), wouldTouch(material, 0, rowStep(heading)));
+    }
+
+    /** The same against another entity. It is for the rules of {@link #onAhead}. */
+    public void bounce(Entity other) {
+        bounce(wouldTouch(other, columnStep(heading), 0), wouldTouch(other, 0, rowStep(heading)));
+    }
+
+    private void bounce(boolean beside, boolean aboveOrBelow) {
         if (beside == aboveOrBelow) {
             heading += 180;    // into a corner, or against the tip of one: it goes back the way it came
         } else {

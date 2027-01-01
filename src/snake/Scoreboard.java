@@ -1,10 +1,10 @@
 package snake;
 
 import engine.CellGrid;
+import engine.Counter;
 import engine.Direction;
 import engine.Palette;
 import engine.Sprite;
-import engine.SpriteBuilder;
 
 /**
  * What the player needs to know, painted over the board: the score on the left and the lives in the
@@ -18,32 +18,21 @@ final class Scoreboard {
     private static final int LIFE_WIDTH = 16;
 
     private final CellGrid cells;
-    private final Sprite digits = SpriteBuilder.digits(Palette.WHITE, 2);
+    private final Counter counter;
     /** The head itself, at the size of its drawing. */
     private final Sprite life = Sprites.head(1);
 
     Scoreboard(CellGrid cells) {
         this.cells = cells;
+        counter = new Counter(cells, Palette.WHITE, 4, MARGIN, MARGIN);
     }
 
     void paint(int score, int lives) {
-        paintNumber(score);
+        counter.paint(score);
         int livesLeft = (cells.columns() - lives * LIFE_WIDTH) / 2;
         for (int i = 0; i < lives; i++) {
-            stamp(life, life.bitmapOf(Direction.S, 0), livesLeft + i * LIFE_WIDTH);    // looking at the player
+            cells.stamp(life, life.bitmapOf(Direction.S, 0),    // looking at the player
+                    livesLeft + i * LIFE_WIDTH, MARGIN, CellGrid.MAX_INTENSITY);
         }
-    }
-
-    /** From the last digit to the first: the remainder of dividing by ten is the last one. */
-    private void paintNumber(int number) {
-        int rest = number;
-        for (int i = 3; i >= 0; i--) {    // four digits, with zeros on the left
-            stamp(digits, digits.bitmapOf(Direction.N, rest % 10), MARGIN + i * 12);
-            rest /= 10;
-        }
-    }
-
-    private void stamp(Sprite sprite, int bitmap, int left) {
-        cells.stamp(sprite, bitmap, left, MARGIN, CellGrid.MAX_INTENSITY);
     }
 }
