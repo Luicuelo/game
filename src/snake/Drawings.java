@@ -163,4 +163,31 @@ final class Drawings {
             "    #####    ",
             "             "
     };
+
+    /** The field: each character is a square. Around it there is a wall (#), thicker above for the scoreboard. */
+    static final String[] FIELD = {
+            "##############################",
+            "##############################",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "#                            #",
+            "##############################"
+    };
 }

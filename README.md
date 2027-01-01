@@ -10,7 +10,7 @@ The engine is one package, `engine`, and there are four examples that use it, on
   and appear somewhere else. The ship follows the mouse, `W` or the up arrow thrusts, and a mouse button or
   the space bar fires a bullet that follows the mouse too, but turns very little. With the `Keyboard` switch
   on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse.
-- **`snake`** is a whole game: a caterpillar crawls over a board of squares and grows with each apple it eats.
+- **`snake`** is a whole game: a caterpillar crawls from square to square and grows with each apple it eats.
   If it bites itself it explodes and loses one of its three lives. The arrows or `WASD` turn it.
 - **`marsh`** shows the materials of the ground: two tanks, for two players, fight among ruins, which stop them, and ponds,
   which slow them down. Their shells bounce off the walls and fly over the water, and each hit scores a point. The yellow tank turns with `A` and `D`, goes forward with `W` and fires with the space bar; the pink one,
@@ -57,16 +57,16 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 |-------|--------------|
 | `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules. Each game extends it with its title and its simulation and, if it needs them, the joined edges (`wrap()`) and more controls in the toolbar (`controls()`) |
 | `Simulation` | The simulation of a game, which each one extends: it writes `step()` and `paintLayers()` and, if it has images, `paintImages()`. `Game` makes a new one with each new world |
-| `Keyboard` | The keys held down right now (`isDown()`) and the last one pressed (`lastPressed()`); the shell translates the toolkit's keys into its own |
+| `Keyboard` | The keys held down right now (`isDown()`), the last one of them (`lastHeld()`) and the last one pressed, held or not (`lastPressed()`); the shell translates the toolkit's keys into its own |
 | `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
 | `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; the examples do not use them |
 | `CellGrid` | Background and stamped layers, the material of each cell (`materialAt()`), the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
 | `Material` | What a cell is made of: nothing, wall, water. It says what the cell is; what happens there is up to the rules of each entity |
-| `GroundBuilder` | Lays the colours and the materials of the world from a drawing made of text, where each character is a square of several cells |
-| `Board` | A board of squares over the world, for things that go from square to square: the centres, whether an entity is in one, and whether there is another ahead |
+| `GroundBuilder` | Lays the colours and the materials of the world from a drawing made of text, where each character is a square of several cells. What is left over around it is its border |
+| `Ground` | What `GroundBuilder` returns: the side of its squares and where their centres are, all of them or those of a material |
 | `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `onMaterial()` tells it what to do before entering a material, such as `stay()` or `bounce()`, which also works against another entity, and `hasMaterial()` looks for one in a direction. `onAhead()` does the same before touching other entities, so that they do not go through each other. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
-| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle. `turnRight()` and `turnLeft()` turn it with the keys |
+| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle. `turnRight()` and `turnLeft()` turn it with the keys. With `moveBySquares()` it takes it from square to square, without stopping or turning in between |
 | `Counter` | A number painted on the grid, for scores and lives |
 | `GameOver` | The words of the end, which grow with a sad tune: `show()` brings them out |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several entities can share it |
@@ -233,14 +233,16 @@ build/                     compiled classes and resources (generated, not versio
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the entity.
-- For walls, water and the like, draw the ground as text and call `GroundBuilder.lay(cells, drawing, tiles)`: each
+- For walls, water and the like, draw the ground as text and call `GroundBuilder.lay(cells, drawing, border, tiles)`: each
   character is a square of cells, as large as the world allows, and its `Tile` gives it a colour and a `Material`. If
-  some cells are left over, the drawing goes in the middle.
+  some cells are left over, the drawing goes in the middle and they take the tile of the border.
   Then say what each material does to each entity, as `tank.onMaterial(Material.WALL, tank::stay)`. The entity looks at
   each cell before entering it, with the square of `setHitRadius()` or, without one, the size of its main piece. Place it
   where that square is free. Add your materials to `Material`.
-- For a game of squares, make a `Board` and ask it `isCentered()` before turning and `hasSquareAhead()` before
-  setting out.
+- For a game of squares, ask the `Ground` that `GroundBuilder.lay()` returns where they are, place the entity in the
+  centre of one and call `pilot.moveBySquares(ground.squareSide())`. Then tell its pilot
+  the way with `go(direction)`, whenever you like: it takes it in the next centre, and goes straight on until you give it another or call `stop()`, which waits in the next centre. What
+  it has ahead, with `onMaterial()` and `onAhead()`, is looked at a whole square away, and only before setting out.
 - Choose which edges of the world are joined in the method `wrap()` of your `Game`: `Wrap.NONE`, `EW` or `ALL`.
 - Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
   its `stamp` in the method `paintImages()` of your simulation, which goes over everything else; derive variants with its other methods (mirrors, rotations, region copies).

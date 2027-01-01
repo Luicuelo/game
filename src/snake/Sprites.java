@@ -26,13 +26,17 @@ final class Sprites {
     }
 
     /**
-     * The legs walking, three frames: both on the ground, right raised and left raised. To the west,
-     * the mirror of a raised leg is the other one, so those two frames change places.
+     * The legs walking, three frames in each view: both on the ground, right raised and left raised. To the
+     * west, the mirror of a raised leg is the other one, so those two frames change places.
      */
     static Sprite legs(int scale) {
+        String[][] front = Drawings.LEGS;    // the same from behind
         String[][] side = Drawings.LEGS_SIDE;
         return SpriteBuilder.spriteOfViews(new String[][][] {
-                Drawings.LEGS, side, Drawings.LEGS, {mirrored(side[0]), mirrored(side[2]), mirrored(side[1])}
+                {front[0], front[1], front[2]},                                 // north
+                {side[0], side[1], side[2]},                                    // east
+                {front[0], front[1], front[2]},                                 // south
+                {mirrored(side[0]), mirrored(side[2]), mirrored(side[1])}       // west
         }, new Palette[] {Palette.LIME, Palette.LIME, Palette.LIME}, scale);
     }
 

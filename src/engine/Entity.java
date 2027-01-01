@@ -49,7 +49,7 @@ public class Entity {
     /** The same at the current speed: the fewer, the faster, down to 1. */
     int ticksPerMove;
     /** Cells the anchor advances in one move. */
-    private int cellsPerMove;
+    int cellsPerMove;
     /** Takes the heading and the speed, little by little, to the ones the entity wants. */
     public final EntityPilot pilot;
     /** Half the side of its hit zone, in cells, or -1 without one: then it collides by the cells it paints. */
@@ -223,7 +223,7 @@ public class Entity {
      * have come to it.
      *
      * <p>At the start it checks the time of its state: if the state lasts and its ticks are over,
-     * it goes into the next one. The {@link EntityPilot} turns it, and changes its speed at each move.
+     * it goes into the next one. The {@link EntityPilot} turns it, moves it and changes its speed.
      * When the entity slows down its lead loses one cell, and the one that the anchor advances
      * makes up for it: the picture never goes backwards.
      *
@@ -238,28 +238,43 @@ public class Entity {
         pilot.turn(iterations);
         boolean moves = iterations % ticksPerMove == 0;
         if (moves) {
-            move();
+            prepareMove();
+            pilot.move();
             pilot.changeSpeed();
         }
         checkCollisions();
         return moves;
     }
 
-    /**
-     * Moves the anchor along the heading, cell by cell, so that it never jumps over a thin wall: before each
-     * one it applies the rules of the materials and the entities ahead, and any of them can end the move.
-     */
-    private void move() {
+    /** Forgets what happened in the last move. Even if it stands still, it comes inside if it was placed over an edge. */
+    private void prepareMove() {
         stays = false;
         crossedEdge = false;
-        goTo(column, row);    // even if it stands still, it comes inside if it was placed over an edge
-        for (int cell = 0; cell < cellsPerMove && !stays; cell++) {
-            checkMaterials();
-            checkAhead();
-            if (!stays) {
-                goTo(column + columnStep(heading), row + rowStep(heading));
-            }
-        }
+        goTo(column, row);
+    }
+
+    /** Moves the anchor one cell along the heading. */
+    void advanceOneCell() {
+        goTo(column + columnStep(heading), row + rowStep(heading));
+    }
+
+    /**
+     * Applies the rules of the materials and the entities it has ahead. Any of them can end the move.
+     *
+     * @return whether it can go on
+     */
+    boolean lookAhead() {
+        checkMaterials();
+        checkAhead();
+        return !stays;
+    }
+
+    /** What an entity that goes by squares does when it starts the move to the centre of the next one: a sound, a step. */
+    protected void startSquareMove() {
+    }
+
+    /** What it does halfway to the next centre: another step. */
+    protected void halfSquareMove() {
     }
 
     /** Takes the anchor to a position. Past a joined edge of the world it comes back in on the opposite one; at any other it stops. */
@@ -318,12 +333,12 @@ public class Entity {
         }
     }
 
-    /** Whether it would touch another entity a step away. The entity does not move. */
+    /** Whether it would touch another entity a step away: a cell, or a whole square if it goes by squares. The entity does not move. */
     private boolean wouldTouch(Entity other, double columnStep, double rowStep) {
         double oldColumn = column;
         double oldRow = row;
-        column = insideColumn(column + columnStep);
-        row = insideRow(row + rowStep);
+        column = insideColumn(column + columnStep * pilot.squareSide());
+        row = insideRow(row + rowStep * pilot.squareSide());
         try {
             return touches(other);
         } finally {
@@ -332,7 +347,7 @@ public class Entity {
         }
     }
 
-    /** Whether the entity would touch a material if it moved one cell in a direction, whichever way it goes. */
+    /** Whether the entity would touch a material if it moved one step in a direction, whichever way it goes: a cell, or a whole square if it goes by squares. */
     public boolean hasMaterial(Direction direction, Material material) {
         return wouldTouch(material, columnStep(direction.degrees()), rowStep(direction.degrees()));
     }
@@ -344,8 +359,8 @@ public class Entity {
      */
     private boolean wouldTouch(Material material, double columnStep, double rowStep) {
         int reach = hitRadius >= 0 ? hitRadius : radius();
-        int middleColumn = (int) Math.round(column + columnStep);
-        int middleRow = (int) Math.round(row + rowStep);
+        int middleColumn = (int) Math.round(column + columnStep * pilot.squareSide());
+        int middleRow = (int) Math.round(row + rowStep * pilot.squareSide());
         for (int y = middleRow - reach; y <= middleRow + reach; y++) {
             for (int x = middleColumn - reach; x <= middleColumn + reach; x++) {
                 if (cells.materialAt(x, y) == material) {

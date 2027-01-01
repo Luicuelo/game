@@ -7,7 +7,7 @@ import engine.Palette;
 import engine.Sprite;
 
 /**
- * What the player needs to know, painted over the board: the score on the left and the lives in the
+ * What the player needs to know, painted above the field: the score on the left and the lives in the
  * middle. It uses sprites without an {@link Entity}, because nothing here moves, turns or collides:
  * they are stamped straight onto the grid.
  */

@@ -32,8 +32,8 @@ final class MarshSimulation extends Simulation {
         super(cells, sound);
         this.keyboard = keyboard;
         GroundBuilder.lay(cells, Drawings.MARSH,
-                new Tile(' ', Palette.DARKGREEN, Material.NONE),
                 new Tile('#', Palette.SADDLEBROWN, Material.WALL),
+                new Tile(' ', Palette.DARKGREEN, Material.NONE),
                 new Tile('~', Palette.SLATEBLUE, Material.WATER));
         entities = new Entities(cells, sound);
         tanks = entities.tanks();

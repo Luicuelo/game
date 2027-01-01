@@ -6,7 +6,8 @@ import java.util.Arrays;
  * Named colours of the world, each one bound to a fixed index. They are the familiar
  * named colours (red, lime, dark goldenrod...), written here as packed RGB so that the engine carries
  * no dependency on the graphics toolkit: the rules and the picture share this table, and only the
- * renderer needs JavaFX. The bytes of each entry are the same ones the named JavaFX colours give.
+ * renderer needs JavaFX. The bytes of each entry are the same ones the named JavaFX colours give, except
+ * DARKBROWN, which JavaFX does not have.
  */
 public enum Palette {
     /** Index 0: what an empty grid shows. */
@@ -34,7 +35,8 @@ public enum Palette {
     PINK(21, 0xFFC0CB),
     MAGENTA(22, 0xFF00FF),
     SLATEBLUE(23, 0x6A5ACD),
-    DARKGRAY(24, 0xA9A9A9);
+    DARKGRAY(24, 0xA9A9A9),
+    DARKBROWN(25, 0x3B2414);
 
     /** Palette entries addressed by their index; unnamed indices point to the background. */
     private static final Palette[] BY_INDEX = new Palette[256];

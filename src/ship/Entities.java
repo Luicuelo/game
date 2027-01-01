@@ -23,7 +23,7 @@ import engine.SpriteBuilder;
  * {@link Entity}.
  *
  * <p>It is also the factory that makes them: the rules ask it for the ship and the targets, and it gives
- * them the world where they live, the sound and their scale. It also keeps them in layers to paint them:
+ * them the world where they live and the sound. It also keeps them in layers to paint them:
  * see {@link Layer}.
  */
 final class Entities {
@@ -56,7 +56,7 @@ final class Entities {
 
     /** The ship of the player, in the middle of the world, with its bullets. */
     Ship ship() {
-        Ship ship = new Ship(cells, sound, SCALE);
+        Ship ship = new Ship(cells, sound);
         layers.put(Layer.BULLETS, ship.bullets);
         layers.put(Layer.SHIP, List.of(ship));
         return ship;
@@ -66,7 +66,7 @@ final class Entities {
     List<Target> targets(int count) {
         List<Target> targets = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            targets.add(new Target(cells, sound, SCALE));
+            targets.add(new Target(cells, sound));
         }
         layers.put(Layer.TARGETS, targets);
         return targets;
@@ -79,6 +79,9 @@ final class Entities {
     static final class Ship extends Entity {
         /** The pieces of the ship. */
         private enum Part { HULL, FLAME }
+
+        private static final Sprite HULL = Sprites.hull(SCALE);
+        private static final Sprite FLAME = Sprites.flame(SCALE);
 
         /** The states of the ship: at rest, or with the thruster on. Both last until told otherwise. */
         enum State implements Entity.State {
@@ -106,19 +109,18 @@ final class Entities {
         private long nextShotTick;
         private final Sound sound;
 
-        private Ship(CellGrid cells, Sound sound, int scale) {
+        private Ship(CellGrid cells, Sound sound) {
             super(cells, TICKS_PER_MOVE, 1, 3);    // it turns every three ticks: with more, it feels heavier
             this.sound = sound;
-            Sprite hull = Sprites.hull(scale);
-            addPiece(Part.HULL, hull, 0, 0);
-            addPiece(Part.FLAME, Sprites.flame(scale), 0, hull.getHeight(0), 2);    // one hull below
+            addPiece(Part.HULL, HULL, 0, 0);
+            addPiece(Part.FLAME, FLAME, 0, HULL.getHeight(0), 2);    // one hull below
             setSolid(Part.FLAME, false);
             pilot.allowSixteenDirections();
             face(Direction.E);
             place(cells.columns() / 2, cells.rows() / 2);
             setState(State.NORMAL);
             for (int i = 0; i < 5; i++) {
-                bullets.add(new Bullet(this, scale));
+                bullets.add(new Bullet(this));
             }
         }
 
@@ -185,6 +187,8 @@ final class Entities {
         /** The only piece of the bullet. */
         private enum Part { STICK }
 
+        private static final Sprite STICK = Sprites.bullet(SCALE);
+
         /** The shot: hard, it starts loud and dies away. It is played with {@link Sound#slide}. */
         private static final Instrument LASER = new Instrument(Wave.PULSE, 0, 8, 2, 0);
 
@@ -206,10 +210,10 @@ final class Entities {
         /** The ship that fires it. */
         private final Ship ship;
 
-        private Bullet(Ship ship, int scale) {
+        private Bullet(Ship ship) {
             super(ship.cells, 1, 0,    // it moves on every tick, but only once it is fired
                     1, 1);    // it turns on every tick, but too little to come back to the mouse
-            addPiece(Part.STICK, Sprites.bullet(scale), 0, 0);
+            addPiece(Part.STICK, STICK, 0, 0);
             this.ship = ship;
             pilot.allowAnyAngle();
             setState(State.READY);
@@ -258,6 +262,9 @@ final class Entities {
         /** The pieces of the target: only one is seen at a time. */
         private enum Part { RINGS, EXPLOSION }
 
+        private static final Sprite RINGS = Sprites.target(SCALE);
+        private static final Sprite EXPLOSION = SpriteBuilder.explosion(Palette.LIME, SCALE);
+
         /** Ticks that each frame of the explosion is seen. */
         private static final int EXPLOSION_FRAME_TICKS = 10;
 
@@ -285,11 +292,11 @@ final class Entities {
         private final Sound sound;
         private final Random random = new Random();
 
-        private Target(CellGrid cells, Sound sound, int scale) {
+        private Target(CellGrid cells, Sound sound) {
             super(cells, 1, 0);    // it never moves
             this.sound = sound;
-            addPiece(Part.RINGS, Sprites.target(scale), 0, 0, 30);
-            addPiece(Part.EXPLOSION, SpriteBuilder.explosion(Palette.LIME, scale), 0, 0, EXPLOSION_FRAME_TICKS);
+            addPiece(Part.RINGS, RINGS, 0, 0, 30);
+            addPiece(Part.EXPLOSION, EXPLOSION, 0, 0, EXPLOSION_FRAME_TICKS);
             setSolid(Part.EXPLOSION, false);
             setState(State.WHOLE);
         }

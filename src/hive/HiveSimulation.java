@@ -39,8 +39,8 @@ final class HiveSimulation extends Simulation {
         super(cells, sound);
         this.keyboard = keyboard;
         GroundBuilder.lay(cells, Drawings.GARDEN,
-                new Tile(' ', Palette.DARKBLUE, Material.NONE),
                 new Tile('#', Palette.SADDLEBROWN, Material.WALL),
+                new Tile(' ', Palette.DARKBLUE, Material.NONE),
                 new Tile('~', Palette.SLATEBLUE, Material.WATER));
         scoreCounter = new Counter(cells, Palette.WHITE, 4, 20, 3);
         livesCounter = new Counter(cells, Palette.LIGHTGREEN, 1, cells.columns() - 30, 3);

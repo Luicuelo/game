@@ -1,5 +1,7 @@
 package engine;
 
+import engine.Ground.Square;
+
 /**
  * Takes an entity to what it wants. The entity only knows how it is now; the pilot knows the heading
  * and the speed it wants, and brings the real ones closer to them, a little each time.
@@ -20,6 +22,17 @@ public final class EntityPilot {
     private final double degreesPerTurn;
     /** Degrees between the directions it can take: 45, the eight main ones, unless told otherwise. */
     private double degreesApart = 45;
+
+    /** Cells of the side of the squares it goes by. With one, every cell is a square: the entity moves freely. */
+    private int squareSide = 1;
+    /** Cells it has advanced since it left the centre of a square: 0 in the centre. */
+    private int cellsFromCentre;
+    /** The way to take in the next centre, and in the ones after it until told otherwise, or {@code null} to wait there. */
+    private Direction nextWay;
+    /** The square it has left last, or the one where it began. */
+    private Square lastSquare;
+    /** The way it set out from it, even if it has turned since, waiting at a wall. */
+    private Direction lastWay;
 
     /** The heading the entity wants to have. */
     private double targetHeading;
@@ -43,6 +56,110 @@ public final class EntityPilot {
     /** Lets the entity move at any angle. */
     public void allowAnyAngle() {
         degreesApart = 0;
+    }
+
+    /**
+     * From now on the entity goes from square to square, as a piece of chess, but without jumping: it is seen all
+     * along the way. Once it leaves the centre of a square nothing stops it until the next one, and only there
+     * does it take another way, the one given by {@link #go} or {@link #goTo}. The place where it is now is a
+     * centre, and so the others are too: no one has to know where the squares are.
+     *
+     * @param side cells from one centre to the next
+     */
+    public void moveBySquares(int side) {
+        squareSide = side;
+        cellsFromCentre = 0;
+        nextWay = null;
+        lastSquare = squareHere();
+        lastWay = entity.direction();
+    }
+
+    /**
+     * The way to take in the next centre: north, east, south or west. Until it gets there it can be changed, and
+     * the last one counts. From then on it goes straight, square after square, until it is told another one or
+     * to {@link #stop}.
+     */
+    public void go(Direction way) {
+        nextWay = way;
+    }
+
+    /** It stops in the next centre, never halfway, and waits there until it is told a way. */
+    public void stop() {
+        nextWay = null;
+    }
+
+    /** In the next centre, to go to a square next to it, or to wait if it is already there. */
+    public void goTo(Square square) {
+        if (square.equals(squareHere())) {
+            stop();
+        } else {
+            go(Direction.closestTo(degreesTowards(square.column(), square.row())));
+        }
+    }
+
+    /** The square it has left last: the one where whoever follows it has to go. Until it moves, the one where it is. */
+    public Square lastSquare() {
+        return lastSquare;
+    }
+
+    /** The way it set out last: whoever follows it comes from behind. Until it moves, the way it faces. */
+    public Direction lastWay() {
+        return lastWay;
+    }
+
+    /** Cells of a step: what the entity looks ahead before it sets out. */
+    int squareSide() {
+        return squareSide;
+    }
+
+    /**
+     * Moves the entity all the cells of one move, one by one, so that it never jumps over a thin wall nor over a
+     * centre. Between two centres there is nothing to decide: straight on. In a centre it may turn, and what it
+     * has left goes the new way; or wait there, and the move ends. Moving freely, every cell is a centre.
+     */
+    void move() {
+        for (int cell = 0; cell < entity.cellsPerMove; cell++) {
+            boolean isInCentre = cellsFromCentre == 0;
+            if (isInCentre && !startSquare()) {
+                return;
+            }
+            entity.advanceOneCell();
+            cellsFromCentre = (cellsFromCentre + 1) % squareSide;
+            if (cellsFromCentre == squareSide / 2) {
+                entity.halfSquareMove();
+            }
+        }
+    }
+
+    /**
+     * In a centre, turns the entity to the way it has to take and sets out for the next one, if nothing ahead stops it.
+     *
+     * @return whether it sets out
+     */
+    private boolean startSquare() {
+        if (!takeNextWay() || !entity.lookAhead()) {
+            return false;
+        }
+        lastSquare = squareHere();
+        lastWay = entity.direction();
+        entity.startSquareMove();
+        return true;
+    }
+
+    /** Turns the entity to the way it was told. Moving freely it has none to wait for: its heading says where. */
+    private boolean takeNextWay() {
+        if (squareSide == 1) {
+            return true;
+        }
+        if (nextWay == null) {
+            return false;
+        }
+        entity.face(nextWay);
+        return true;
+    }
+
+    private Square squareHere() {
+        return new Square((int) entity.column(), (int) entity.row());
     }
 
     /** The speed to reach: the fewer ticks between moves, the faster. */

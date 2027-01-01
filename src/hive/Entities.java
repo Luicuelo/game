@@ -64,8 +64,6 @@ final class Entities {
 
     /** The combs of the hive, one for each mark of its drawing, in the middle of the world. */
     List<Comb> combs() {
-        Sprite honey = Sprites.comb(Palette.ORANGE, SCALE);
-        Sprite wax = Sprites.comb(Palette.YELLOW, SCALE);
         int columnsApart = 9;    // a mark is half a comb, so that each row fits between the combs of the one above
         int left = (cells.columns() - (Drawings.HIVE[0].length() - 1) * columnsApart) / 2;
         List<Comb> combs = new ArrayList<>();
@@ -73,7 +71,7 @@ final class Entities {
             for (int mark = 0; mark < Drawings.HIVE[row].length(); mark++) {
                 char kind = Drawings.HIVE[row].charAt(mark);
                 if (kind != ' ') {
-                    combs.add(new Comb(kind == 'h' ? honey : wax, left + mark * columnsApart, 50 + row * 10));
+                    combs.add(new Comb(kind == 'h' ? Comb.HONEY : Comb.WAX, left + mark * columnsApart, 50 + row * 10));
                 }
             }
         }
@@ -93,9 +91,11 @@ final class Entities {
         /** The only piece of the leaf. */
         private enum Part { BLADE }
 
+        private static final Sprite BLADE = Sprites.leaf(SCALE);
+
         private Leaf() {
             super(Entities.this.cells, 1, 0);    // it moves on every tick, while it is driven
-            addPiece(Part.BLADE, Sprites.leaf(SCALE), 0, 0);
+            addPiece(Part.BLADE, BLADE, 0, 0);
             place(cells.columns() / 2, cells.rows() * 9 / 10);
         }
 
@@ -110,6 +110,8 @@ final class Entities {
     final class Ball extends Entity {
         /** The only piece of the ball. */
         private enum Part { BALL }
+
+        private static final Sprite BALL = Sprites.ball(SCALE);
 
         /** The states of the ball. Both last until told otherwise. */
         enum State implements Entity.State {
@@ -131,7 +133,7 @@ final class Entities {
         private Ball(Leaf leaf) {
             super(Entities.this.cells, 1, 0);    // it moves on every tick, but only once it is thrown
             this.leaf = leaf;
-            addPiece(Part.BALL, Sprites.ball(SCALE), 0, 0);
+            addPiece(Part.BALL, BALL, 0, 0);
             setHitRadius(radius());    // it bounces by its place, not by where it is painted
             pilot.allowAnyAngle();
             setState(State.WAITING);
@@ -191,6 +193,10 @@ final class Entities {
     final class Comb extends Entity {
         /** The only piece of the comb. */
         private enum Part { COMB }
+
+        /** The two kinds of comb: each one is painted with one of them. */
+        private static final Sprite HONEY = Sprites.comb(Palette.ORANGE, SCALE);
+        private static final Sprite WAX = Sprites.comb(Palette.YELLOW, SCALE);
 
         /** The states of the comb. Both last until told otherwise. */
         enum State implements Entity.State {
