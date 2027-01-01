@@ -13,7 +13,7 @@ package marsh;
  *   space    0%, not painted
  * </pre>
  *
- * In {@link #MARSH} each character is a square of the ground; {@link Simulation} says what each one means.
+ * In {@link #MARSH} each character is a square of the ground; {@link MarshSimulation} says what each one means.
  */
 final class Drawings {
     private Drawings() {

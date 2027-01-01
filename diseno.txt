@@ -379,7 +379,7 @@ recorre en ese orden. Ninguna entidad pinta a otra.
   segmentos se rozan al girar, y rozarse no es morderse.
 
   Cada celda tiene además un material (Material), que no se ve y no se pinta: es para que las
-  entidades miren qué tienen delante (onMaterial). Ground lee un dibujo de texto y pone a la vez
+  entidades miren qué tienen delante (onMaterial). GroundBuilder lee un dibujo de texto y pone a la vez
   el color del fondo y el material. Las celdas por carácter salen del tamaño del mundo: las más que
   quepan, y si sobran algunas el dibujo queda centrado.
 

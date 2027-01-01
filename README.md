@@ -38,16 +38,16 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
    picture with one colour per cell. Its `Wrap` says which edges are joined, so that anything
    stamped over one of them appears on the opposite side: `NONE`, four walls, as in the examples; `EW`, right with
    left; or `ALL`, also top with bottom.
-2. Each picture is built in layers. In the examples, `Simulation.paint()` calls `Entities.paint()`,
-   which goes through the entities in the order of its enum `Layer`, and
+2. Each picture is built in layers, and `Simulation.paint()` keeps their order. First it calls the
+   `paintLayers()` of the game, which calls `Entities.paint()`: it goes through the entities in the order of its enum `Layer`, and
    each `Entity.paint()` stamps its sprites (`stamp`) into the grid's stamped
    layer; `CellGrid.paint()` then mixes that layer over the background into the
-   picture, and `Simulation.paintImages()` stamps the images over it by alpha.
+   picture, and the `paintImages()` of the game, if it has one, stamps the images over it by alpha.
 3. `WorldRenderer` copies the picture to a `WritableImage` of one pixel per cell
    and draws it on the `Canvas`, magnified without smoothing: it is the only one that knows of pixels. `Game` owns it and the
-   `Rules`, and neither knows the other: on each pulse it calls
-   `rules.paint()` and then `renderer.show(cells)`.
-4. `Rules` is what each game writes, in its class `Simulation`: `step()` advances the game, and
+   `Simulation`, and neither knows the other: on each pulse it calls
+   `simulation.paint()` and then `renderer.show(cells)`.
+4. `Simulation` is what each game extends, as `ShipSimulation`: `step()` advances the game, and
    `FrameTimer` keeps it at 60 ticks per second regardless of the screen
    refresh rate (0, 1 or several ticks per pulse, capped at four).
 
@@ -55,15 +55,15 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 | Class | What it does |
 |-------|--------------|
-| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules. Each game extends it with its title and its rules and, if it needs them, the joined edges (`wrap()`) and more controls in the toolbar (`controls()`) |
-| `Rules` | What `Game` asks of each game: `step()` and `paint()` |
+| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules. Each game extends it with its title and its simulation and, if it needs them, the joined edges (`wrap()`) and more controls in the toolbar (`controls()`) |
+| `Simulation` | The simulation of a game, which each one extends: it writes `step()` and `paintLayers()` and, if it has images, `paintImages()`. `Game` makes a new one with each new world |
 | `Keyboard` | The keys held down right now (`isDown()`) and the last one pressed (`lastPressed()`); the shell translates the toolkit's keys into its own |
 | `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
 | `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; the examples do not use them |
 | `CellGrid` | Background and stamped layers, the material of each cell (`materialAt()`), the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
 | `Material` | What a cell is made of: nothing, wall, water. It says what the cell is; what happens there is up to the rules of each entity |
-| `Ground` | Lays the colours and the materials of the world from a drawing made of text, where each character is a square of several cells |
+| `GroundBuilder` | Lays the colours and the materials of the world from a drawing made of text, where each character is a square of several cells |
 | `Board` | A board of squares over the world, for things that go from square to square: the centres, whether an entity is in one, and whether there is another ahead |
 | `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `onMaterial()` tells it what to do before entering a material, such as `stay()` or `bounce()`, which also works against another entity, and `hasMaterial()` looks for one in a direction. `onAhead()` does the same before touching other entities, so that they do not go through each other. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
 | `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle. `turnRight()` and `turnLeft()` turn it with the keys |
@@ -88,7 +88,7 @@ Each example has the same classes, and so does `newgame`:
 | Class | What it does |
 |-------|--------------|
 | `ShipGame`, `SnakeGame`, `MarshGame`, `HiveGame`, `NewGame` | The one to run: it extends `Game` |
-| `Simulation` | The rules: what the player does, what happens when things touch, the lives and the score |
+| `ShipSimulation`, `SnakeSimulation`, `MarshSimulation`, `HiveSimulation`, `NewSimulation` | The rules, in a class that extends `Simulation`: what the player does, what happens when things touch, the lives and the score |
 | `Entities` | The factory of its entities, which are its nested classes: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... It keeps them in layers, and `paint()` paints them in the order of the enum `Layer` |
 | `Drawings`, `Sprites` | Its pictures as text, and the same with their colours, as sprites |
 | `Scoreboard` | In `snake`, the score and the lives; in `marsh`, the score of one tank |
@@ -197,11 +197,11 @@ build/                     compiled classes and resources (generated, not versio
 
 ## Building your own game
 
-- Copy the project and begin in the package `newgame`: rename it and its class `NewGame`, and put your title in
+- Copy the project and begin in the package `newgame`: rename it and its classes `NewGame` and `NewSimulation`, and put your title in
   `title()`. Look at the examples while you write, `ship` if things move freely or `snake` if they go from square
   to square; nothing depends on them, so they can be deleted at any time.
-- Fill in `Simulation`, which implements `Rules`: `step(iterations)` advances the game and
-  `paint()` paints what the world should show into the grid. The animation loop
+- Fill in `NewSimulation`, which extends `Simulation`: `step(iterations)` advances the game and
+  `paintLayers()` stamps what the world should show into the grid. The animation loop
   of `Game` calls them.
 - Draw pictures as text in `Drawings` and add a method to `Sprites` that
   returns them ready to stamp, as `hull(scale)` and `target(scale)` do:
@@ -233,7 +233,7 @@ build/                     compiled classes and resources (generated, not versio
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the entity.
-- For walls, water and the like, draw the ground as text and call `Ground.lay(cells, drawing, tiles)`: each
+- For walls, water and the like, draw the ground as text and call `GroundBuilder.lay(cells, drawing, tiles)`: each
   character is a square of cells, as large as the world allows, and its `Tile` gives it a colour and a `Material`. If
   some cells are left over, the drawing goes in the middle.
   Then say what each material does to each entity, as `tank.onMaterial(Material.WALL, tank::stay)`. The entity looks at
@@ -243,7 +243,7 @@ build/                     compiled classes and resources (generated, not versio
   setting out.
 - Choose which edges of the world are joined in the method `wrap()` of your `Game`: `Wrap.NONE`, `EW` or `ALL`.
 - Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
-  its `stamp`, after `CellGrid.paint()`, as in `paintImages()` of the examples; derive variants with its other methods (mirrors, rotations, region copies).
+  its `stamp` in the method `paintImages()` of your simulation, which goes over everything else; derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
   audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it,
   `slide(instrument, fromHz, toHz, ms)` for one that changes pitch, and `start(instrument, hz)`

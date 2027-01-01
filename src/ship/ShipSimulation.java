@@ -9,7 +9,7 @@ import engine.Entity;
 import engine.Keyboard;
 import engine.Keyboard.Key;
 import engine.Mouse;
-import engine.Rules;
+import engine.Simulation;
 import engine.Sound;
 
 import ship.Entities.Bullet;
@@ -23,8 +23,7 @@ import ship.Entities.Target;
  * {@link Target}. W or UP thrusts, the mouse steers, or A and D or the arrows in keyboard mode, and the
  * mouse button or SPACE fires.
  */
-final class Simulation implements Rules {
-    private final CellGrid cells;
+final class ShipSimulation extends Simulation {
     private final Entities entities;
     private final Ship ship;
     private final List<Target> targets;
@@ -36,12 +35,11 @@ final class Simulation implements Rules {
     private Direction keyboardAim;
     private long nextTurnTick;
 
-    Simulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse, BooleanSupplier keyboardMode) {
-        this.cells = cells;
+    ShipSimulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse, BooleanSupplier keyboardMode) {
+        super(cells, sound);
         this.keyboard = keyboard;
         this.mouse = mouse;
         this.keyboardMode = keyboardMode;
-        sound.stopAll();
         entities = new Entities(cells, sound);
         ship = entities.ship();
         targets = entities.targets(5);
@@ -104,15 +102,9 @@ final class Simulation implements Rules {
                 (int) Math.round(ship.row() + keyboardAim.dy() * distance));
     }
 
-    /** Paints the whole picture into the grid: the entities over the background, and the images on top. */
+    /** The entities. */
     @Override
-    public void paint() {
+    protected void paintLayers() {
         entities.paint();
-        cells.paint();    // mixes the layers: all that has been stamped until now
-        paintImages();
-    }
-
-    /** The place to stamp images, over the picture already mixed: they have colours of their own. This game has none. */
-    private void paintImages() {
     }
 }

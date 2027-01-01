@@ -26,7 +26,7 @@ import engine.SpriteBuilder;
  *
  * <p>It is also the factory that makes them: the rules ask it for what they need, and it gives
  * them the world where they live, the board, the sound and their sprites. It also keeps them in layers to paint them: see
- * {@link Layer}. Who is in the game, and what happens between them, is in the {@link Simulation}.
+ * {@link Layer}. Who is in the game, and what happens between them, is in the {@link SnakeSimulation}.
  */
 final class Entities {
     /** Cells of the side of a square of the board: the width of the sprites. */

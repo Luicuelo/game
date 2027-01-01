@@ -9,7 +9,7 @@ import engine.CellGrid;
 import engine.Game;
 import engine.Keyboard;
 import engine.Mouse;
-import engine.Rules;
+import engine.Simulation;
 import engine.Sound;
 
 /** The game of the ship, with a switch in the toolbar to play it without the mouse. */
@@ -27,8 +27,8 @@ public final class ShipGame extends Game {
     }
 
     @Override
-    protected Rules newRules(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
-        return new Simulation(cells, sound, keyboard, mouse, keyboardSwitch::isSelected);
+    protected Simulation newSimulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
+        return new ShipSimulation(cells, sound, keyboard, mouse, keyboardSwitch::isSelected);
     }
 
     @Override

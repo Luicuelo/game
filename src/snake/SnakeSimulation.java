@@ -9,7 +9,7 @@ import engine.CellGrid;
 import engine.Direction;
 import engine.GameOver;
 import engine.Keyboard;
-import engine.Rules;
+import engine.Simulation;
 import engine.Sound;
 
 import snake.Entities.Apple;
@@ -23,8 +23,7 @@ import snake.Entities.SnakePart;
  * <p>A caterpillar crawls over a {@link Board} and grows with each
  * apple it eats. If it bites itself it loses a life. The arrows or WASD turn it.
  */
-final class Simulation implements Rules {
-    private final CellGrid cells;
+final class SnakeSimulation extends Simulation {
     private final Entities entities;
     private final Sound sound;
     private final Keyboard keyboard;
@@ -39,11 +38,10 @@ final class Simulation implements Rules {
     private int score;
     private int lives = 3;
 
-    Simulation(CellGrid cells, Sound sound, Keyboard keyboard) {
-        this.cells = cells;
+    SnakeSimulation(CellGrid cells, Sound sound, Keyboard keyboard) {
+        super(cells, sound);
         this.sound = sound;
         this.keyboard = keyboard;
-        sound.stopAll();
         scoreboard = new Scoreboard(cells);
         board = new Board(cells, Entities.SQUARE, 7, 20);    // the scoreboard goes above
         entities = new Entities(cells, board, sound);
@@ -154,16 +152,10 @@ final class Simulation implements Rules {
         };
     }
 
-    /** Paints the whole picture into the grid: the entities and the scoreboard over the background, and the images on top. */
+    /** The entities, and the scoreboard over them. */
     @Override
-    public void paint() {
+    protected void paintLayers() {
         entities.paint();
         scoreboard.paint(score, lives);
-        cells.paint();    // mixes the layers: all that has been stamped until now
-        paintImages();
-    }
-
-    /** The place to stamp images, over the picture already mixed: they have colours of their own. This game has none. */
-    private void paintImages() {
     }
 }

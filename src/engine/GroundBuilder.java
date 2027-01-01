@@ -5,12 +5,12 @@ package engine;
  * sprites. Here each character is a square of several cells, and says two things of them: their colour
  * in the background and their material. Both come from the same drawing, so what is seen is what is there.
  */
-public final class Ground {
+public final class GroundBuilder {
     /** What a character of the drawing stands for. */
     public record Tile(char mark, Palette color, Material material) {
     }
 
-    private Ground() {
+    private GroundBuilder() {
     }
 
     /**

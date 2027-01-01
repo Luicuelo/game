@@ -20,10 +20,10 @@ import javafx.stage.Stage;
 
 /**
  * Window, controls and application lifecycle. It keeps the {@link Keyboard} and the
- * {@link Mouse} up to date, gives the {@link Rules} their ticks and the {@link WorldRenderer} each picture to
- * show. The rules and the renderer do not know each other.
+ * {@link Mouse} up to date, gives the {@link Simulation} its ticks and the {@link WorldRenderer} each picture to
+ * show. The simulation and the renderer do not know each other.
  *
- * <p>Each game extends it, to say its title and to make its rules.
+ * <p>Each game extends it, to say its title and to make its simulation.
  */
 public abstract class Game extends Application {
     private static final int DEFAULT_WIDTH = 1200;
@@ -35,9 +35,9 @@ public abstract class Game extends Application {
     private int columns;
     private int rows;
     private int cellSize;
-    /** The world, new after each reset, and the rules that run in it. */
+    /** The world, new after each reset, and the simulation that runs in it. */
     private CellGrid cells;
-    private Rules rules;
+    private Simulation simulation;
     private WorldRenderer renderer;
     private Sound sound;
     private Keyboard keyboard;
@@ -53,8 +53,8 @@ public abstract class Game extends Application {
     /** The title of the window. */
     protected abstract String title();
 
-    /** The rules of the game, with everything in its place, for a new world: at the start and after each reset. */
-    protected abstract Rules newRules(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse);
+    /** The simulation of the game, with everything in its place, for a new world: at the start and after each reset. */
+    protected abstract Simulation newSimulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse);
 
     /** Which edges of the world are joined: none, four walls, unless told otherwise. */
     protected CellGrid.Wrap wrap() {
@@ -252,13 +252,13 @@ public abstract class Game extends Application {
 
     /** One simulation tick, and its count. */
     private void tick() {
-        rules.step(iterations);
+        simulation.step(iterations);
         iterations++;
     }
 
     /** One picture of the current state of the world, and its iteration. */
     private void paint() {
-        rules.paint();
+        simulation.paint();
         renderer.show(cells);
         iterationLabel.setText("Iteration: " + iterations);
     }
@@ -281,7 +281,7 @@ public abstract class Game extends Application {
         keyboard.clear();
         mouse.clear();
         cells = new CellGrid(rows, columns, wrap());
-        rules = newRules(cells, sound, keyboard, mouse);
+        simulation = newSimulation(cells, sound, keyboard, mouse);
         paint();
     }
 

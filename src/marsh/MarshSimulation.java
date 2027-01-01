@@ -3,13 +3,13 @@ package marsh;
 import java.util.List;
 
 import engine.CellGrid;
-import engine.Ground;
-import engine.Ground.Tile;
+import engine.GroundBuilder;
+import engine.GroundBuilder.Tile;
 import engine.Keyboard;
 import engine.Keyboard.Key;
 import engine.Material;
 import engine.Palette;
-import engine.Rules;
+import engine.Simulation;
 import engine.Sound;
 
 import marsh.Entities.Shell;
@@ -20,8 +20,7 @@ import marsh.Entities.Tank;
  * happens when things meet; how they look, move and sound is in {@link Entities}.
  * The left tank is driven with A, D and W and fires with SPACE; the right one, with the arrows and CONTROL.
  */
-final class Simulation implements Rules {
-    private final CellGrid cells;
+final class MarshSimulation extends Simulation {
     private final Entities entities;
     private final Tank left;
     private final Tank right;
@@ -29,11 +28,10 @@ final class Simulation implements Rules {
     private final List<Scoreboard> scoreboards;
     private final Keyboard keyboard;
 
-    Simulation(CellGrid cells, Sound sound, Keyboard keyboard) {
-        this.cells = cells;
+    MarshSimulation(CellGrid cells, Sound sound, Keyboard keyboard) {
+        super(cells, sound);
         this.keyboard = keyboard;
-        sound.stopAll();
-        Ground.lay(cells, Drawings.MARSH,
+        GroundBuilder.lay(cells, Drawings.MARSH,
                 new Tile(' ', Palette.DARKGREEN, Material.NONE),
                 new Tile('#', Palette.SADDLEBROWN, Material.WALL),
                 new Tile('~', Palette.SLATEBLUE, Material.WATER));
@@ -98,11 +96,10 @@ final class Simulation implements Rules {
         }
     }
 
-    /** Paints the whole picture into the grid: the entities and the scores over the background. */
+    /** The entities, and the scores over them. */
     @Override
-    public void paint() {
+    protected void paintLayers() {
         entities.paint();
         scoreboards.forEach(Scoreboard::paint);
-        cells.paint();    // mixes the layers: all that has been stamped until now
     }
 }

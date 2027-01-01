@@ -5,13 +5,13 @@ import java.util.List;
 import engine.CellGrid;
 import engine.Counter;
 import engine.GameOver;
-import engine.Ground;
-import engine.Ground.Tile;
+import engine.GroundBuilder;
+import engine.GroundBuilder.Tile;
 import engine.Keyboard;
 import engine.Keyboard.Key;
 import engine.Material;
 import engine.Palette;
-import engine.Rules;
+import engine.Simulation;
 import engine.Sound;
 
 import hive.Entities.Ball;
@@ -23,8 +23,7 @@ import hive.Entities.Leaf;
  * out of the water. How each thing looks, moves and sounds is in {@link Entities}.
  * The left and right arrows, or A and D, move the leaf, and SPACE throws the ball.
  */
-final class Simulation implements Rules {
-    private final CellGrid cells;
+final class HiveSimulation extends Simulation {
     private final Entities entities;
     private final Leaf leaf;
     private final Ball ball;
@@ -36,11 +35,10 @@ final class Simulation implements Rules {
     private int score;
     private int lives = 3;
 
-    Simulation(CellGrid cells, Sound sound, Keyboard keyboard) {
-        this.cells = cells;
+    HiveSimulation(CellGrid cells, Sound sound, Keyboard keyboard) {
+        super(cells, sound);
         this.keyboard = keyboard;
-        sound.stopAll();
-        Ground.lay(cells, Drawings.GARDEN,
+        GroundBuilder.lay(cells, Drawings.GARDEN,
                 new Tile(' ', Palette.DARKBLUE, Material.NONE),
                 new Tile('#', Palette.SADDLEBROWN, Material.WALL),
                 new Tile('~', Palette.SLATEBLUE, Material.WATER));
@@ -90,12 +88,11 @@ final class Simulation implements Rules {
         }
     }
 
-    /** Paints the whole picture into the grid: the entities and the numbers over the background. */
+    /** The numbers, and the entities over them. */
     @Override
-    public void paint() {
+    protected void paintLayers() {
         scoreCounter.paint(score);
         livesCounter.paint(lives);
         entities.paint();
-        cells.paint();    // mixes the layers: all that has been stamped until now
     }
 }

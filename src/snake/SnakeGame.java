@@ -4,7 +4,7 @@ import engine.CellGrid;
 import engine.Game;
 import engine.Keyboard;
 import engine.Mouse;
-import engine.Rules;
+import engine.Simulation;
 import engine.Sound;
 
 /** The game of the caterpillar. */
@@ -19,7 +19,7 @@ public final class SnakeGame extends Game {
     }
 
     @Override
-    protected Rules newRules(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
-        return new Simulation(cells, sound, keyboard);
+    protected Simulation newSimulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
+        return new SnakeSimulation(cells, sound, keyboard);
     }
 }
