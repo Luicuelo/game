@@ -90,7 +90,7 @@ final class Entities {
     /** The words of the end, in the middle of the screen. */
     GameOver gameOver() {
         GameOver words = new GameOver(cells, sound);
-        layers.put(Layer.GAME_OVER, List.of(words));
+        layers.put(Layer.GAME_OVER, words.letters());
         return words;
     }
 

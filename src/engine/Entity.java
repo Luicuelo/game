@@ -1,6 +1,7 @@
 package engine;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -15,6 +16,13 @@ import java.util.function.Consumer;
  * <p>Each thing of a game extends this class, adds its pieces with
  * {@link #addPiece} and names them with an enum of its own. The methods about one piece take its
  * name.
+ *
+ * <p>One tick ({@link #step}) is shared with the pilot: the entity first checks the time of its
+ * state, then asks the pilot to turn it, to move it and to bring its speed closer to the one it
+ * wants. While moving, the pilot calls back {@link #advanceOneCell}, {@link #lookAhead},
+ * {@link #startSquareMove} and {@link #halfSquareMove}. At the end the entity checks its rules of
+ * {@link #onCollision} and {@link #onNear}. The file is ordered by what the methods do: state,
+ * pieces, position and movement, rules, geometry, and painting, which goes with {@link Piece}.
  */
 public class Entity {
     /**
@@ -28,10 +36,15 @@ public class Entity {
         State nextState();
     }
 
+    // Identity: the world where it lives, and what it is made of.
+
     /** The world where the entity lives: it moves over it, collides in it and is painted on it. */
     public final CellGrid cells;
     /** What the entity is made of, the main piece first. */
     private final List<Piece> pieces = new ArrayList<>();
+
+    // Position: where its anchor is, and what the last move found.
+
     /** Anchor of the entity in the grid. It can lie between two cells: it is painted in the nearest. */
     private double column;
     private double row;
@@ -39,6 +52,9 @@ public class Entity {
     private boolean crossedEdge;
     /** Whether what it has ahead has ended its move: see {@link #stay}. */
     private boolean stays;
+
+    // Movement: the heading and the speed it has now. The ones it wants are in its pilot.
+
     /**
      * Where the entity goes, in degrees clockwise from north. It is painted facing the closest of
      * the sixteen directions; see {@link #direction}.
@@ -52,52 +68,30 @@ public class Entity {
     int cellsPerMove;
     /** Takes the heading and the speed, little by little, to the ones the entity wants. */
     public final EntityPilot pilot;
-    /** Half the side of its hit zone, in cells, or -1 without one: then it collides by the cells it paints. */
-    private int hitRadius = -1;
-    /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
-    private final List<CollisionRule<?>> collisionRules = new ArrayList<>();
 
-    /** What to do when it has a material ahead: one rule for each {@link #onMaterial}. */
-    private final List<MaterialRule> materialRules = new ArrayList<>();
-
-    /** Which material to look for, and what to do before entering it. */
-    private record MaterialRule(Material material, Runnable action) {
-    }
-
-    /** What to do when it has others ahead: one rule for each {@link #onAhead}. */
-    private final List<AheadRule<?>> aheadRules = new ArrayList<>();
-
-    /** Which entities to look for, and what to do before touching each one. */
-    private record AheadRule<T extends Entity>(List<T> others, Consumer<T> action) {
-        void check(Entity entity) {
-            for (T other : others) {
-                if (other != entity && entity.wouldTouch(other, columnStep(entity.heading), rowStep(entity.heading))) {
-                    action.accept(other);
-                }
-            }
-        }
-    }
-
-    /**
-     * Which entities to look for, how close they must be to count, and what to do with each one that does.
-     * A distance of zero counts what it touches; more than zero, what it touches or has its anchor
-     * nearer than that many cells.
-     */
-    private record CollisionRule<T extends Entity>(List<T> others, int distance, Consumer<T> action) {
-        void check(Entity entity) {
-            for (T other : others) {
-                if (other != entity && entity.isNear(other, distance)) {
-                    action.accept(other);
-                }
-            }
-        }
-    }
+    // State: the one it is in, and since which iteration.
 
     /** The state it is in now, and the iteration it went into it. */
     private State state;
     private long stateStart;
     /** The iteration of the last step: the time the states are measured by. */
     private long now;
+
+    // Hit zone: with one, the entity collides by a square around its anchor instead of by the cells it paints.
+
+    /** Half the side of its hit zone, in cells, or -1 without one: then it collides by the cells it paints. */
+    private int hitRadius = -1;
+
+    // Rules: what to do when it has something ahead or touches others. Each one is checked in the
+    // order it was added, and is defined next to the method that adds it: onMaterial, onAhead,
+    // onCollision and onNear.
+
+    /** What to do when it has a material ahead: one rule for each {@link #onMaterial}. */
+    private final List<MaterialRule> materialRules = new ArrayList<>();
+    /** What to do when it has others ahead: one rule for each {@link #onAhead}. */
+    private final List<AheadRule<?>> aheadRules = new ArrayList<>();
+    /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
+    private final List<CollisionRule<?>> collisionRules = new ArrayList<>();
 
     /**
      * @param cells          the world where it lives
@@ -123,6 +117,8 @@ public class Entity {
     public Entity(CellGrid cells, int ticksPerMove, int cellsPerMove) {
         this(cells, ticksPerMove, cellsPerMove, 1);
     }
+
+    // State: changing it, and how long it has lasted.
 
     /**
      * Changes the state of the entity: it leaves the one it is in, enters the new one, and the
@@ -157,6 +153,8 @@ public class Entity {
     public long stateTicks() {
         return now - stateStart;
     }
+
+    // Pieces: adding them, naming them, showing them.
 
     /**
      * Adds a piece to the entity. The first one is the main one, which gives it its size.
@@ -196,6 +194,29 @@ public class Entity {
         throw new IllegalArgumentException("The entity has no piece " + name);
     }
 
+    /**
+     * Shows these pieces of the entity and hides all the others. The animation of a piece starts when
+     * it appears: one that was already seen goes on with its own.
+     */
+    public void showOnly(Enum<?>... names) {
+        List<Piece> chosen = Arrays.stream(names).map(this::piece).toList();
+        for (Piece piece : pieces) {
+            piece.show(chosen.contains(piece));
+        }
+    }
+
+    /** The frame that a piece shows now, counted from 0. */
+    public int frame(Enum<?> name) {
+        return piece(name).frame();
+    }
+
+    /** Makes one piece of the entity collide or not. All of them do unless told otherwise. */
+    public void setSolid(Enum<?> name, boolean solid) {
+        piece(name).solid = solid;
+    }
+
+    // Position: placing it, moving it, and where it is.
+
     /** Moves the anchor of the entity to the given cell. */
     public void place(int column, int row) {
         this.column = column;
@@ -216,6 +237,8 @@ public class Entity {
     public void setCellsPerMove(int distance) {
         cellsPerMove = distance;
     }
+
+    // Movement: one tick, and each step of the move.
 
     /**
      * One tick of the entity: it turns, moves and changes speed, each thing when it is time for
@@ -299,6 +322,67 @@ public class Entity {
         return Math.max(Math.abs(Math.sin(radians)), Math.abs(Math.cos(radians)));
     }
 
+    /** Rounds to thousandths, so that straight and on a diagonal it advances whole cells. */
+    private static double thousandths(double value) {
+        return Math.round(value * 1000) / 1000.0;
+    }
+
+    /** The column in the world for a position that may be past a side: round the world, or against the wall. */
+    private double insideColumn(double position) {
+        return cells.joinsSides() ? goRound(position, cells.columns()) : keepInside(position, cells.columns());
+    }
+
+    /** The same with the row, past the top or the bottom. */
+    private double insideRow(double position) {
+        return cells.joinsTopAndBottom() ? goRound(position, cells.rows()) : keepInside(position, cells.rows());
+    }
+
+    /** Past one edge, it comes back in on the opposite one. */
+    private static double goRound(double position, int size) {
+        if (position < 0) {
+            return position + size;
+        }
+        return position < size ? position : position - size;
+    }
+
+    /** The closest position between two walls that leaves its margin to both. */
+    private double keepInside(double position, int size) {
+        return Math.max(wallMargin(), Math.min(position, size - 1 - wallMargin()));
+    }
+
+    /** Cells from its anchor to a wall when the wall stops it: half its width, so that it is seen whole. */
+    public int wallMargin() {
+        return radius();
+    }
+
+    public boolean hasCrossedEdge() {
+        return crossedEdge;
+    }
+
+    /** Half the width of the main piece. */
+    public int radius() {
+        return pieces.get(0).sprite.getWidth(0) / 2;
+    }
+
+    // Heading: turning at once, and which of the sixteen directions it faces.
+
+    /** Turns the entity at once, and it wants to stay like that. */
+    public void face(Direction direction) {
+        heading = direction.degrees();
+        pilot.keepHeading();
+    }
+
+    /** The one of the sixteen directions closest to the heading: the one its pictures face. */
+    public Direction direction() {
+        return Direction.closestTo(heading);
+    }
+
+    // Rules: materials and entities ahead.
+
+    /** Which material to look for, and what to do before entering it. */
+    private record MaterialRule(Material material, Runnable action) {
+    }
+
     /**
      * From now on, before the entity moves to a cell where it would touch a material, it does something:
      * {@link #stay}, {@link #bounce}, explode... If the action does not end the move, the entity goes in.
@@ -312,6 +396,17 @@ public class Entity {
         for (MaterialRule rule : materialRules) {
             if (wouldTouch(rule.material, columnStep(heading), rowStep(heading))) {
                 rule.action.run();
+            }
+        }
+    }
+
+    /** Which entities to look for, and what to do before touching each one. */
+    private record AheadRule<T extends Entity>(List<T> others, Consumer<T> action) {
+        void check(Entity entity) {
+            for (T other : others) {
+                if (other != entity && entity.wouldTouch(other, columnStep(entity.heading), rowStep(entity.heading))) {
+                    action.accept(other);
+                }
             }
         }
     }
@@ -332,6 +427,38 @@ public class Entity {
             rule.check(this);
         }
     }
+
+    // What a rule can do before a move: stop it, or bounce.
+
+    /** Ends the move here: the entity does not enter what it has ahead. It is for the rules of {@link #onMaterial} and {@link #onAhead}. */
+    public void stay() {
+        stays = true;
+    }
+
+    /**
+     * Ends the move here, and the entity turns at once as a ball does against a material: one at a side
+     * sends it back to the other side, and one above or below, down or up.
+     */
+    public void bounce(Material material) {
+        bounce(wouldTouch(material, columnStep(heading), 0), wouldTouch(material, 0, rowStep(heading)));
+    }
+
+    /** The same against another entity. It is for the rules of {@link #onAhead}. */
+    public void bounce(Entity other) {
+        bounce(wouldTouch(other, columnStep(heading), 0), wouldTouch(other, 0, rowStep(heading)));
+    }
+
+    private void bounce(boolean beside, boolean aboveOrBelow) {
+        if (beside == aboveOrBelow) {
+            heading += 180;    // into a corner, or against the tip of one: it goes back the way it came
+        } else {
+            heading = beside ? -heading : 180 - heading;
+        }
+        pilot.keepHeading();
+        stay();
+    }
+
+    // Geometry: what it would touch or does touch, and its hit zone.
 
     /** Whether it would touch another entity a step away: a cell, or a whole square if it goes by squares. The entity does not move. */
     private boolean wouldTouch(Entity other, double columnStep, double rowStep) {
@@ -371,100 +498,47 @@ public class Entity {
         return false;
     }
 
-    /** Ends the move here: the entity does not enter what it has ahead. It is for the rules of {@link #onMaterial} and {@link #onAhead}. */
-    public void stay() {
-        stays = true;
-    }
-
     /**
-     * Ends the move here, and the entity turns at once as a ball does against a material: one at a side
-     * sends it back to the other side, and one above or below, down or up.
+     * Whether this entity and the other paint the same cell, or reach the hit zone of the one that has
+     * it. The rectangles go first: they are quick to compare and leave very few pieces to look at
+     * cell by cell.
      */
-    public void bounce(Material material) {
-        bounce(wouldTouch(material, columnStep(heading), 0), wouldTouch(material, 0, rowStep(heading)));
-    }
-
-    /** The same against another entity. It is for the rules of {@link #onAhead}. */
-    public void bounce(Entity other) {
-        bounce(wouldTouch(other, columnStep(heading), 0), wouldTouch(other, 0, rowStep(heading)));
-    }
-
-    private void bounce(boolean beside, boolean aboveOrBelow) {
-        if (beside == aboveOrBelow) {
-            heading += 180;    // into a corner, or against the tip of one: it goes back the way it came
-        } else {
-            heading = beside ? -heading : 180 - heading;
+    private boolean touches(Entity other) {
+        if (hitRadius >= 0) {
+            return other.reaches(this);
         }
-        pilot.keepHeading();
-        stay();
-    }
-
-    /** Rounds to thousandths, so that straight and on a diagonal it advances whole cells. */
-    private static double thousandths(double value) {
-        return Math.round(value * 1000) / 1000.0;
-    }
-
-    /** The column in the world for a position that may be past a side: round the world, or against the wall. */
-    private double insideColumn(double position) {
-        return cells.joinsSides() ? goRound(position, cells.columns()) : keepInside(position, cells.columns());
-    }
-
-    /** The same with the row, past the top or the bottom. */
-    private double insideRow(double position) {
-        return cells.joinsTopAndBottom() ? goRound(position, cells.rows()) : keepInside(position, cells.rows());
-    }
-
-    /** Past one edge, it comes back in on the opposite one. */
-    private static double goRound(double position, int size) {
-        if (position < 0) {
-            return position + size;
+        if (other.hitRadius >= 0) {
+            return reaches(other);
         }
-        return position < size ? position : position - size;
-    }
-
-    /** The closest position between two walls that leaves its margin to both. */
-    private double keepInside(double position, int size) {
-        return Math.max(wallMargin(), Math.min(position, size - 1 - wallMargin()));
-    }
-
-    /** Cells from its anchor to a wall when the wall stops it: half its width, so that it is seen whole. */
-    public int wallMargin() {
-        return radius();
-    }
-
-    public boolean hasCrossedEdge() {
-        return crossedEdge;
-    }
-
-    /** Turns the entity at once, and it wants to stay like that. */
-    public void face(Direction direction) {
-        heading = direction.degrees();
-        pilot.keepHeading();
-    }
-
-    /** The one of the sixteen directions closest to the heading: the one its pictures face. */
-    public Direction direction() {
-        return Direction.closestTo(heading);
-    }
-
-    /** Half the width of the main piece. */
-    public int radius() {
-        return pieces.get(0).sprite.getWidth(0) / 2;
-    }
-
-    /** Shows these pieces of the entity and hides all the others. */
-    public void showOnly(Enum<?>... names) {
-        for (Piece piece : pieces) {
-            piece.shown = false;
+        for (Piece mine : pieces) {
+            for (Piece theirs : other.pieces) {
+                if (mine.collides() && theirs.collides() && mine.overlap(theirs) && mine.touches(theirs)) {
+                    return true;
+                }
+            }
         }
-        for (Enum<?> name : names) {
-            piece(name).shown = true;
-        }
+        return false;
     }
 
-    /** Makes one piece of the entity collide or not. All of them do unless told otherwise. */
-    public void setSolid(Enum<?> name, boolean solid) {
-        piece(name).solid = solid;
+    /** Whether this entity, with its zone or its cells, reaches the hit zone of another. */
+    private boolean reaches(Entity zoned) {
+        if (!collides() || !zoned.collides()) {
+            return false;
+        }
+        int zoneColumn = (int) Math.round(zoned.column);
+        int zoneRow = (int) Math.round(zoned.row);
+        if (hitRadius >= 0) {
+            int reach = hitRadius + zoned.hitRadius;
+            return Math.abs(cells.columnOffset((int) Math.round(column), zoneColumn)) <= reach
+                    && Math.abs(cells.rowOffset((int) Math.round(row), zoneRow)) <= reach;
+        }
+        return pieces.stream().anyMatch(piece -> piece.collides()
+                && piece.paintsIn(zoneColumn, zoneRow, zoned.hitRadius));
+    }
+
+    /** Whether any of its pieces collides now. */
+    private boolean collides() {
+        return pieces.stream().anyMatch(Piece::collides);
     }
 
     /**
@@ -514,48 +588,20 @@ public class Entity {
         return false;
     }
 
-    /**
-     * Cells the entity is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
-     * speed, one more for each tick that its moves have come closer, and none if it goes slower.
-     */
-    private int lead() {
-        return Math.max(0, baseTicksPerMove + 1 - ticksPerMove);
-    }
-
-    /** Column where the entity is seen: its anchor plus the lead, without leaving the world. */
-    public int paintedColumn() {
-        return (int) insideColumn(columnAhead(0));
-    }
-
-    /** Row where the entity is seen: its anchor plus the lead, without leaving the world. */
-    public int paintedRow() {
-        return (int) insideRow(rowAhead(0));
-    }
-
-    /** Column of the point some cells in front of the place where the entity is seen. */
-    public int columnAhead(int distance) {
-        return (int) Math.round(column) + along(direction().dx(), lead() + distance);
-    }
-
-    /** Row of the point some cells in front of the place where the entity is seen. */
-    public int rowAhead(int distance) {
-        return (int) Math.round(row) + along(direction().dy(), lead() + distance);
-    }
+    // Rules: touching and nearing others, checked at the end of every step.
 
     /**
-     * The part of a distance that goes along one axis: all of it when facing straight, and less the
-     * more the direction leans to the other axis.
-     *
-     * @param axis how much the direction advances along the axis, from -1 to 1
+     * Which entities to look for, how close they must be to count, and what to do with each one that does.
+     * A distance of zero counts what it touches; more than zero, what it touches or has its anchor
+     * nearer than that many cells.
      */
-    private int along(double axis, int distance) {
-        return (int) Math.round(axis * distance);
-    }
-
-    /** Paints every piece that is shown. Painting changes nothing in the entity. */
-    public void paint() {
-        for (Piece piece : pieces) {
-            piece.paint();
+    private record CollisionRule<T extends Entity>(List<T> others, int distance, Consumer<T> action) {
+        void check(Entity entity) {
+            for (T other : others) {
+                if (other != entity && entity.isNear(other, distance)) {
+                    action.accept(other);
+                }
+            }
         }
     }
 
@@ -611,47 +657,51 @@ public class Entity {
                         cells.rowOffset((int) Math.round(row), (int) Math.round(other.row))) < distance;
     }
 
+    // Painting: where it is seen, and which bitmap of each piece is stamped.
+
+    /** Paints every piece that is shown. Painting changes nothing in the entity. */
+    public void paint() {
+        for (Piece piece : pieces) {
+            piece.paint();
+        }
+    }
+
     /**
-     * Whether this entity and the other paint the same cell, or reach the hit zone of the one that has
-     * it. The rectangles go first: they are quick to compare and leave very few pieces to look at
-     * cell by cell.
+     * Cells the entity is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
+     * speed, one more for each tick that its moves have come closer, and none if it goes slower.
      */
-    private boolean touches(Entity other) {
-        if (hitRadius >= 0) {
-            return other.reaches(this);
-        }
-        if (other.hitRadius >= 0) {
-            return reaches(other);
-        }
-        for (Piece mine : pieces) {
-            for (Piece theirs : other.pieces) {
-                if (mine.collides() && theirs.collides() && mine.overlap(theirs) && mine.touches(theirs)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    private int lead() {
+        return Math.max(0, baseTicksPerMove + 1 - ticksPerMove);
     }
 
-    /** Whether this entity, with its zone or its cells, reaches the hit zone of another. */
-    private boolean reaches(Entity zoned) {
-        if (!collides() || !zoned.collides()) {
-            return false;
-        }
-        int zoneColumn = (int) Math.round(zoned.column);
-        int zoneRow = (int) Math.round(zoned.row);
-        if (hitRadius >= 0) {
-            int reach = hitRadius + zoned.hitRadius;
-            return Math.abs(cells.columnOffset((int) Math.round(column), zoneColumn)) <= reach
-                    && Math.abs(cells.rowOffset((int) Math.round(row), zoneRow)) <= reach;
-        }
-        return pieces.stream().anyMatch(piece -> piece.collides()
-                && piece.paintsIn(zoneColumn, zoneRow, zoned.hitRadius));
+    /** Column where the entity is seen: its anchor plus the lead, without leaving the world. */
+    public int paintedColumn() {
+        return (int) insideColumn(columnAhead(0));
     }
 
-    /** Whether any of its pieces collides now. */
-    private boolean collides() {
-        return pieces.stream().anyMatch(Piece::collides);
+    /** Row where the entity is seen: its anchor plus the lead, without leaving the world. */
+    public int paintedRow() {
+        return (int) insideRow(rowAhead(0));
+    }
+
+    /** Column of the point some cells in front of the place where the entity is seen. */
+    public int columnAhead(int distance) {
+        return (int) Math.round(column) + along(direction().dx(), lead() + distance);
+    }
+
+    /** Row of the point some cells in front of the place where the entity is seen. */
+    public int rowAhead(int distance) {
+        return (int) Math.round(row) + along(direction().dy(), lead() + distance);
+    }
+
+    /**
+     * The part of a distance that goes along one axis: all of it when facing straight, and less the
+     * more the direction leans to the other axis.
+     *
+     * @param axis how much the direction advances along the axis, from -1 to 1
+     */
+    private int along(double axis, int distance) {
+        return (int) Math.round(axis * distance);
     }
 
     /**
@@ -669,6 +719,8 @@ public class Entity {
          */
         private final int[][] positions = new int[Direction.values().length][2];
         private boolean shown = true;
+        /** The iteration when it appeared: its animation is measured from it. */
+        private long shownSince;
         /** Whether it collides, while it is shown. */
         private boolean solid = true;
         /** Ticks that each frame of its animation is seen. */
@@ -687,12 +739,20 @@ public class Entity {
             }
         }
 
+        /** Shows it or hides it. */
+        void show(boolean show) {
+            if (show && !shown) {
+                shownSince = now;
+            }
+            shown = show;
+        }
+
         /**
-         * The frame it shows now. Its animation starts with the state of the entity, and after the last
-         * frame it goes back to the first, unless the state has ended by then.
+         * The frame it shows now. Its animation starts when the piece appears, whatever states the entity
+         * goes through, and after the last frame it goes back to the first, unless it is hidden by then.
          */
         private int frame() {
-            return (int) (stateTicks() / frameTicks % sprite.frameCount());
+            return (int) ((now - shownSince) / frameTicks % sprite.frameCount());
         }
 
         void paint() {

@@ -6,6 +6,12 @@ import engine.Ground.Square;
  * Takes an entity to what it wants. The entity only knows how it is now; the pilot knows the heading
  * and the speed it wants, and brings the real ones closer to them, a little each time.
  *
+ * <p>Those wanted values live here ({@link #targetHeading}, {@link #targetTicksPerMove}); the real
+ * ones live in the {@link Entity} ({@code heading}, {@code ticksPerMove}). One tick ({@link Entity#step})
+ * calls the pilot: {@link #turn}, {@link #move} and {@link #changeSpeed}. While moving, the pilot
+ * calls back the entity ({@code advanceOneCell}, {@code lookAhead}, {@code startSquareMove},
+ * {@code halfSquareMove}).
+ *
  * <p>There are two ways of going to a cell:
  * <ul>
  * <li>Only in some directions, as the ship does in the sixteen: of them, it takes the closest to the
@@ -13,15 +19,32 @@ import engine.Ground.Square;
  * <li>At any angle, as the bullets do: the entity moves along the very angle of the cell. Only its
  * picture faces the closest of the sixteen directions.
  * </ul>
+ * And each of them can be free, cell by cell, or {@link #moveBySquares by squares}: in the second,
+ * the entity only turns in the centres, and the fields for it ({@link #squareSide},
+ * {@link #cellsFromCentre}, {@link #nextWay}, {@link #lastSquare}, {@link #lastWay}) are only used
+ * there. The file is ordered the way that is used: the settings, going by squares, one move, turning
+ * and speed.
  */
 public final class EntityPilot {
     private final Entity entity;
+
+    // Turning: how often, how much, and between which directions. The entity has the real heading.
+
     /** Ticks between one turn and the next. */
     private final int ticksPerTurn;
     /** Degrees it turns at most in one turn. */
     private final double degreesPerTurn;
     /** Degrees between the directions it can take: 45, the eight main ones, unless told otherwise. */
     private double degreesApart = 45;
+
+    // What the entity wants. The speed it has now is in the entity.
+
+    /** The heading the entity wants to have; the one it has is in the entity. */
+    private double targetHeading;
+    /** The speed it wants to have, as the ticks between its moves. */
+    private int targetTicksPerMove;
+
+    // Going by squares: only used when squareSide is more than one. See moveBySquares.
 
     /** Cells of the side of the squares it goes by. With one, every cell is a square: the entity moves freely. */
     private int squareSide = 1;
@@ -34,11 +57,6 @@ public final class EntityPilot {
     /** The way it set out from it, even if it has turned since, waiting at a wall. */
     private Direction lastWay;
 
-    /** The heading the entity wants to have. */
-    private double targetHeading;
-    /** The speed it wants to have, as the ticks between its moves. */
-    private int targetTicksPerMove;
-
     /** At first the entity wants to go on as it is. */
     EntityPilot(Entity entity, int ticksPerTurn, double degreesPerTurn) {
         this.entity = entity;
@@ -47,6 +65,8 @@ public final class EntityPilot {
         targetHeading = entity.heading;
         targetTicksPerMove = entity.ticksPerMove;
     }
+
+    // How it can go: the directions it takes, and whether it goes cell by cell or square by square.
 
     /** Lets the entity take the sixteen directions, not only the eight main ones. */
     public void allowSixteenDirections() {
@@ -74,6 +94,8 @@ public final class EntityPilot {
         lastWay = entity.direction();
     }
 
+    // Going by squares: telling it the way and where that leads.
+
     /**
      * The way to take in the next centre: north, east, south or west. Until it gets there it can be changed, and
      * the last one counts. From then on it goes straight, square after square, until it is told another one or
@@ -93,6 +115,7 @@ public final class EntityPilot {
         if (square.equals(squareHere())) {
             stop();
         } else {
+            // Only a square next to it is meant: the four ways. At a farther one this would be a diagonal.
             go(Direction.closestTo(degreesTowards(square.column(), square.row())));
         }
     }
@@ -111,6 +134,12 @@ public final class EntityPilot {
     int squareSide() {
         return squareSide;
     }
+
+    private Square squareHere() {
+        return new Square((int) entity.column(), (int) entity.row());
+    }
+
+    // One move of the entity: cellsPerMove cells, one by one. The entity.step calls it when it is time.
 
     /**
      * Moves the entity all the cells of one move, one by one, so that it never jumps over a thin wall nor over a
@@ -158,24 +187,17 @@ public final class EntityPilot {
         return true;
     }
 
-    private Square squareHere() {
-        return new Square((int) entity.column(), (int) entity.row());
-    }
-
-    /** The speed to reach: the fewer ticks between moves, the faster. */
-    public void setTargetTicksPerMove(int ticks) {
-        targetTicksPerMove = ticks;
-    }
-
-    /** The entity wants the heading it has now: it goes straight on. */
-    public void keepHeading() {
-        targetHeading = entity.heading;
-    }
+    // Turning: aiming at a cell, or turning step by step with the keys.
 
     /** Go towards a cell. */
     public void aimAt(int x, int y) {
         double degrees = degreesTowards(x, y);
         targetHeading = degreesApart == 0 ? degrees : Math.round(degrees / degreesApart) * degreesApart;
+    }
+
+    /** The entity wants the heading it has now: it goes straight on. */
+    public void keepHeading() {
+        targetHeading = entity.heading;
     }
 
     /** Turn to the next direction clockwise, once it has finished the turn it was making. */
@@ -189,6 +211,7 @@ public final class EntityPilot {
     }
 
     private void turnBy(double degrees) {
+        // A new key turns only when the last turn is over: while turning, it is not added up.
         if (entity.heading == targetHeading) {
             targetHeading += degrees;
         }
@@ -212,11 +235,6 @@ public final class EntityPilot {
         }
     }
 
-    /** At each move, brings the speed of the entity one tick closer to the one it wants. */
-    public void changeSpeed() {
-        entity.ticksPerMove += Integer.signum(targetTicksPerMove - entity.ticksPerMove);
-    }
-
     /** Angle of the line from the entity to a cell, in degrees clockwise from north. */
     private double degreesTowards(int x, int y) {
         return Math.toDegrees(Math.atan2(x - entity.column(), entity.row() - y));
@@ -229,5 +247,17 @@ public final class EntityPilot {
             return degrees - 360;
         }
         return degrees <= -180 ? degrees + 360 : degrees;
+    }
+
+    // Speed: what it wants, and one step closer to it on each move.
+
+    /** The speed to reach: the fewer ticks between moves, the faster. */
+    public void setTargetTicksPerMove(int ticks) {
+        targetTicksPerMove = ticks;
+    }
+
+    /** At each move, brings the speed of the entity one tick closer to the one it wants. */
+    public void changeSpeed() {
+        entity.ticksPerMove += Integer.signum(targetTicksPerMove - entity.ticksPerMove);
     }
 }

@@ -36,7 +36,11 @@ public final class CellGrid {
     private final Wrap wrap;
 
     // background + cells × intensities ──paint()──▶ picture ──WorldRenderer.show()──▶ canvas
-    /** Colour of each cell, row after row, once the layers are mixed. */
+    /**
+     * Colour of each cell, row after row, once the layers are mixed: the final result the grid hands
+     * to {@link WorldRenderer}. It is already in the format of the canvas (BGRA, one opaque colour of
+     * {@link #BYTES_PER_COLOR} bytes per cell), so the renderer dumps it straight onto it.
+     */
     private final byte[] picture;
     /** Palette index of each cell of the background. */
     private final byte[][] background;
@@ -71,6 +75,8 @@ public final class CellGrid {
         picture = new byte[rows * columns * BYTES_PER_COLOR];
     }
 
+    // The grid and its picture.
+
     public int rows() {
         return rows;
     }
@@ -83,6 +89,8 @@ public final class CellGrid {
     public byte[] picture() {
         return picture;
     }
+
+    // Background and materials: what the world is made of.
 
     /** Writes a palette index in the background: past a joined edge comes the opposite one, and past any other, nothing. */
     public void setBackground(int cellX, int cellY, int value) {
@@ -102,7 +110,10 @@ public final class CellGrid {
         }
     }
 
-    /** The material of a cell: past a joined edge comes the opposite one, and past any other, there is wall. */
+    /**
+     * The material of a cell: past a joined edge comes the opposite one, and a cell outside the world, past
+     * any other edge, is WALL.
+     */
     public Material materialAt(int cellX, int cellY) {
         int column = wrapColumn(cellX);
         int row = wrapRow(cellY);
@@ -125,6 +136,8 @@ public final class CellGrid {
             }
         }
     }
+
+    // The picture: mixing the layers, and stamping sprites and single cells into them.
 
     /**
      * Mixes the layers into the picture, one cell at a time: the colour of the cell is the
@@ -191,6 +204,8 @@ public final class CellGrid {
         }
     }
 
+    // The edges of the world: joined or walls, and how far one cell is from another.
+
     /** Whether a cell is in the world, without going round it. */
     public boolean hasCell(int column, int row) {
         return column >= 0 && column < columns() && row >= 0 && row < rows();
@@ -230,6 +245,8 @@ public final class CellGrid {
     private static int shortWay(int from, int to, int size) {
         return Math.floorMod(to - from + size / 2, size) - size / 2;
     }
+
+    // Colours: how far one colour goes towards another.
 
     /**
      * {@code colorFrom + (colorToMix - colorFrom) * intensity / MAX_INTENSITY}: how far the cell

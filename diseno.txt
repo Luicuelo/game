@@ -121,7 +121,7 @@ En Java esto es natural: un int[][][] no es un cubo, es un array de referencias 
 otros arrays, y cada uno puede medir lo que quiera. Es una estantería con cajas de
 distinto tamaño. Por eso se crea con los corchetes finales vacíos:
 
-  new int[directionCount * frames.length][][]
+  new int[directions.count * frames.length][][]
 
 
 4. LOS COLORES
@@ -170,14 +170,14 @@ Ejemplo con la llama, que tiene 2 frames, mirando al este:
 Si gira al sur, que empieza en el 16, pasa al 16 o al 17. Cambia la dirección y se
 conserva el frame.
 
-El frame no se guarda en ningún sitio: se calcula con el tiempo que la entidad lleva en
-su estado.
+El frame no se guarda en ningún sitio: se calcula con el tiempo que la pieza lleva a
+la vista.
 
-  frame = (ticks en el estado / ticks por frame) % número de frames
+  frame = (ticks a la vista / ticks por frame) % número de frames
 
 Ejemplo con la llama, a 2 ticks por frame:
 
-  ticks en el estado    0  1  2  3  4  5  6  7  ...
+  ticks a la vista      0  1  2  3  4  5  6  7  ...
   entre 2               0  0  1  1  2  2  3  3  ...
   frame                 0  0  1  1  0  0  1  1  ...
 
@@ -185,9 +185,10 @@ El resto de la división (%) hace que, tras el último frame, se vuelva al prime
 mirando al este se alterna 8, 9, 8, 9... y nunca se llega al 10, que ya es de otra
 dirección.
 
-Así hay un solo reloj para todas las animaciones, y se consiguen dos cosas:
+Así se consiguen tres cosas:
 
-  - Toda animación empieza por su primer frame cuando la entidad cambia de estado.
+  - Toda animación empieza por su primer frame cuando la pieza aparece.
+  - Si la entidad cambia de estado y la pieza se sigue viendo, su animación continúa.
   - Para que algo se vea una sola vez, como una explosión, basta con que el estado dure
     lo mismo que todos sus frames juntos.
 
@@ -195,18 +196,22 @@ Los ticks por frame son de cada pieza, y no de la entidad: en la nave, la llama 
 2 ticks y la explosión va a su propio ritmo. El casco tiene 1 frame y no cambia nunca.
 
 
-6. SPRITES CON 16, 8, 4 O 1 DIRECCIONES                         (spriteOf)
+6. SPRITES CON 16, 8, 4 O 1 DIRECCIONES             (Sprite.Directions, spriteOf)
 -----------------------------------
 
-No todo necesita girar. spriteOf recibe cuántas direcciones se guardan:
+No todo necesita girar. Cada sprite guarda con cuántas direcciones trabaja, en un enum:
 
-  16  todas: la nave, la llama y sus balas
-  8   las principales
-  4   solo N, E, S y O
-  1   ninguna: la diana y su explosión se ven igual miren adonde miren
+  SIXTEEN  todas: la nave, la llama y sus balas
+  EIGHT    las principales
+  FOUR     solo N, E, S y O
+  ONE      ninguna: la diana y su explosión se ven igual miren adonde miren
 
-El juego siempre maneja 16 direcciones, así que hay que decir qué bitmap usa cada
-una. Las que no tienen bitmaps propios toman los de la anterior, en el sentido de
+Ese número dice cómo van agrupados los bitmaps, y tiene que cumplirse siempre:
+
+  bitmaps / direcciones = frames = colores
+
+Las entidades miran a una de las 16 direcciones, así que bitmapOf calcula qué grupo le toca a
+cada una. Las que no tienen bitmaps propios toman los de la anterior, en el sentido de
 las agujas del reloj:
 
   dirección     N  NNE NE ENE E  ESE SE SSE S  SSO SO OSO O  ONO NO NNO
@@ -215,14 +220,17 @@ las agujas del reloj:
   grupo con 4   0  0   0  0   1  1   1  1   2  2   2  2   3  3   3  3
   grupo con 1   0  0   0  0   0  0   0  0   0  0   0  0   0  0   0  0
 
-Es lo que calcula:  i * directionCount / 16,  con división entera.
+Es lo que calcula:  dirección * direcciones del sprite / 16,  con división entera.
 
 
-Cuando girar no basta                                       (spriteOfViews)
+Cuando girar no basta                                       (spriteOfDrawings)
 
 La cabeza de la oruga no es la misma girada: de espaldas no se le ven ojos, de frente dos y de
-perfil uno. spriteOfViews recibe un dibujo para cada vista (norte, este, sur y oeste) y no gira
-nada. Se guarda y se reparte como un sprite de 4 direcciones.
+perfil uno. spriteOfDrawings recibe todos los dibujos ya hechos y no gira nada. Van seguidos, como los
+bitmaps: los frames del norte, los del este, los del sur y los del oeste.
+
+También admite una escala por frame, igual que hay un color por frame. Así crecen las letras de
+GAME OVER: son seis frames con el mismo dibujo y las escalas 1, 2, 3, 4, 5 y 6.
 
 El perfil oeste es el este reflejado: mirrored() cambia la izquierda por la derecha. No sirve
 girarlo 180 grados, porque quedaría boca abajo.
@@ -415,8 +423,8 @@ En Sprites:
   static Sprite ufo(int scale) {
       return SpriteBuilder.spriteOf(
               new String[][] {Drawings.UFO},          // un dibujo por frame
+              Directions.ONE,                         // direcciones: SIXTEEN, EIGHT, FOUR u ONE
               new Palette[] {Palette.PURPLE},         // un color por frame
-              1,                                      // direcciones: 16, 8, 4 o 1
               scale);
   }
 

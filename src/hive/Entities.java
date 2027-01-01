@@ -82,7 +82,7 @@ final class Entities {
     /** The words of the end. */
     GameOver gameOver() {
         GameOver words = new GameOver(cells, sound);
-        layers.put(Layer.GAME_OVER, List.of(words));
+        layers.put(Layer.GAME_OVER, words.letters());
         return words;
     }
 

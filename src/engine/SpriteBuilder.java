@@ -1,20 +1,21 @@
 package engine;
 
 import java.util.Arrays;
-import java.util.Locale;
+
+import engine.Sprite.Directions;
 
 /**
  * It makes sprites from drawings made of text, one character per cell, which says how strongly the
  * cell is painted: {@code #} 100%, {@code *} 75%, {@code X} 50%, {@code x} 25%, {@code .} 15%, and a
- * space nothing. {@link #spriteOf} turns one drawing to every direction, {@link #spriteOfViews} takes
- * a drawing for each one, and {@link #text} writes words. The way of a drawing, step by step:
+ * space nothing. {@link #spriteOfDrawings} takes all the drawings, those of each direction, and
+ * {@link #spriteOf} takes those of the north and turns them to the others. The way of a drawing, step by step:
  * <ol>
  * <li>{@link #cellsOf} reads the text: each character becomes the intensity of one cell.
  * <li>{@link #rotate} turns the cells on a canvas SAMPLES times finer than the bitmap.
  * <li>{@link #shrink} goes back to one intensity per cell: the points of the cell vote it.
  * <li>{@link #magnify} repeats each cell to reach the size wanted.
  * </ol>
- * {@link #turn} chains the last three.
+ * {@link #turn} chains the last three. A drawing that does not turn goes from the first to the last.
  */
 public final class SpriteBuilder {
     /** Intensity of a contour cell; the fills are fractions of it. */
@@ -23,49 +24,57 @@ public final class SpriteBuilder {
     private static final int SAMPLES = 4;
 
     /**
-     * A sprite with every frame of its animation turned to a number of directions. A direction
-     * without bitmaps of its own takes those of the previous one clockwise: with eight, NNE looks
-     * like N; with one, the sprite looks the same whichever way it faces.
+     * A sprite with every frame of its animation turned to a number of directions.
      *
-     * @param frames         drawing of each frame of the animation, pointing north
-     * @param colors         colour of each frame
-     * @param directionCount directions with bitmaps of their own: 16, 8, 4 (N, E, S, W) or 1 (none)
-     * @param scale          cells of a bitmap per cell of the drawing
+     * @param frames     drawing of each frame of the animation, pointing north
+     * @param directions directions with bitmaps of their own
+     * @param colors     colour of each frame
+     * @param scale      cells of a bitmap per cell of the drawing
      */
-    public static Sprite spriteOf(String[][] frames, Palette[] colors, int directionCount, int scale) {
-        if (directionCount != 16 && directionCount != 8 && directionCount != 4 && directionCount != 1) {
-            throw new IllegalArgumentException("A sprite has 16, 8, 4 or 1 directions, not " + directionCount);
-        }
-        int[][][][] groups = new int[directionCount][frames.length][][];
-        for (int d = 0; d < directionCount; d++) {
+    public static Sprite spriteOf(String[][] frames, Directions directions, Palette[] colors, int scale) {
+        int[][][] bitmaps = new int[directions.count * frames.length][][];
+        // The frames go together, in order, and the whole group is repeated for each direction.
+        // With two frames, A and B, and eight directions:
+        //   bitmap     0    1    2    3    4    5   ...
+        //   frame      A    B    A    B    A    B   ...
+        //   direction  N    N    NE   NE   E    E   ...
+        for (int d = 0; d < directions.count; d++) {
             for (int f = 0; f < frames.length; f++) {
-                groups[d][f] = turn(cellsOf(frames[f]), d * 360.0 / directionCount, scale);
+                bitmaps[d * frames.length + f] = turn(cellsOf(frames[f]), d * 360.0 / directions.count, scale);
             }
         }
-        return spriteOf(groups, colors);
+        return new Sprite(bitmaps, directions, colors);
     }
 
     /**
-     * A sprite with a drawing of its own for each view, for the things that do not look the same
-     * turned: a face has two eyes from the front, one in profile and none from behind. Nothing is
-     * turned here; see {@link #mirrored} to make one profile from the other.
+     * A sprite with all its drawings made, for the things that do not look the same turned: a face
+     * has two eyes from the front, one in profile and none from behind. Nothing is turned here; see
+     * {@link #mirrored} to make one profile from the other.
      *
-     * @param views  the views to the north (from behind), east, south (from the front) and west, in
-     *               this order, each one with a drawing per frame of the animation
-     * @param colors colour of each frame
-     * @param scale  cells of a bitmap per cell of the drawing
+     * @param drawings   all the frames of the first direction, then all those of the next one...,
+     *                   clockwise from north, which is seen from behind
+     * @param directions directions the drawings are for: they say how the drawings are grouped
+     * @param colors     colour of each frame
+     * @param scales     cells of a bitmap per cell of the drawing, in each frame
      */
-    public static Sprite spriteOfViews(String[][][] views, Palette[] colors, int scale) {
-        if (views.length != 4) {
-            throw new IllegalArgumentException("The views are four, north, east, south and west, not " + views.length);
+    public static Sprite spriteOfDrawings(String[][] drawings, Directions directions, Palette[] colors, int[] scales) {
+        if (drawings.length != directions.count * scales.length) {
+            throw new IllegalArgumentException(directions.count + " directions with " + scales.length
+                    + " frames, one per scale, need " + directions.count * scales.length
+                    + " drawings, not " + drawings.length);
         }
-        int[][][][] groups = new int[views.length][colors.length][][];
-        for (int v = 0; v < views.length; v++) {
-            for (int f = 0; f < colors.length; f++) {
-                groups[v][f] = magnify(cellsOf(views[v][f]), scale);
-            }
+        int[][][] bitmaps = new int[drawings.length][][];
+        for (int i = 0; i < drawings.length; i++) {
+            bitmaps[i] = magnify(cellsOf(drawings[i]), scales[i % scales.length]);
         }
-        return spriteOf(groups, colors);
+        return new Sprite(bitmaps, directions, colors);
+    }
+
+    /** The same, with one scale for all the frames. */
+    public static Sprite spriteOfDrawings(String[][] drawings, Directions directions, Palette[] colors, int scale) {
+        int[] scales = new int[colors.length];
+        Arrays.fill(scales, scale);
+        return spriteOfDrawings(drawings, directions, colors, scales);
     }
 
     /** A drawing with its left and its right exchanged. */
@@ -79,85 +88,30 @@ public final class SpriteBuilder {
 
     /** An explosion: all the frames of {@link CommonDrawings#EXPLOSION}, in the colour given. */
     public static Sprite explosion(Palette color, int scale) {
-        return spriteOf(CommonDrawings.EXPLOSION, repeated(color, CommonDrawings.EXPLOSION.length), 1, scale);
+        return spriteOf(CommonDrawings.EXPLOSION, Directions.ONE, repeated(color, CommonDrawings.EXPLOSION.length), scale);
     }
 
     /** The ten digits. Here the frames are not an animation: the frame is the digit. */
     public static Sprite digits(Palette color, int scale) {
-        return spriteOf(CommonDrawings.DIGITS, repeated(color, CommonDrawings.DIGITS.length), 1, scale);
+        return spriteOf(CommonDrawings.DIGITS, Directions.ONE, repeated(color, CommonDrawings.DIGITS.length), scale);
     }
 
     /**
-     * A text in one line, with a frame for each size, so that it can grow; with one size, it is still.
+     * A letter, with a frame for each scale, so that it can grow; with one scale, it is still.
      *
-     * @param text  letters from A to Z, digits and spaces; small letters are painted as capitals
-     * @param sizes cells of the bitmap per cell of the drawing, in each frame
+     * @param letter a capital, from A to Z
+     * @param scales cells of the bitmap per cell of the drawing, in each frame
      */
-    public static Sprite text(String text, Palette color, int... sizes) {
-        int[][] cells = cellsOf(drawingOf(text));
-        int[][][][] groups = new int[1][sizes.length][][];
-        for (int f = 0; f < sizes.length; f++) {
-            groups[0][f] = magnify(cells, sizes[f]);
-        }
-        return spriteOf(groups, repeated(color, sizes.length));
-    }
-
-    /** The characters of a text side by side, with an empty column between them. */
-    private static String[] drawingOf(String text) {
-        String[] rows = new String[CommonDrawings.LETTERS[0].length];
-        for (int row = 0; row < rows.length; row++) {
-            StringBuilder line = new StringBuilder();
-            for (char character : text.toUpperCase(Locale.ROOT).toCharArray()) {
-                if (!line.isEmpty()) {
-                    line.append(' ');
-                }
-                line.append(rowOf(character, row));
-            }
-            rows[row] = line.toString();
-        }
-        return rows;
-    }
-
-    private static String rowOf(char character, int row) {
-        if (character >= 'A' && character <= 'Z') {
-            return CommonDrawings.LETTERS[character - 'A'][row];
-        }
-        if (character >= '0' && character <= '9') {
-            return CommonDrawings.DIGITS[character - '0'][row];
-        }
-        if (character == ' ') {
-            return "     ";
-        }
-        throw new IllegalArgumentException("There is no drawing for the character " + character);
+    public static Sprite letter(char letter, Palette color, int... scales) {
+        String[][] frames = new String[scales.length][];
+        Arrays.fill(frames, CommonDrawings.LETTERS[letter - 'A']);
+        return spriteOfDrawings(frames, Directions.ONE, repeated(color, scales.length), scales);
     }
 
     private static Palette[] repeated(Palette color, int frames) {
         Palette[] colors = new Palette[frames];
         Arrays.fill(colors, color);
         return colors;
-    }
-
-    /**
-     * The sprite of some bitmaps in groups, one group per direction, clockwise from north, with a
-     * bitmap per frame.
-     */
-    private static Sprite spriteOf(int[][][][] groups, Palette[] colors) {
-        int frames = colors.length;
-        int[][][] bitmaps = new int[groups.length * frames][][];
-        // The frames go together, in order, and the whole group is repeated for each direction.
-        // With two frames, A and B, and eight directions:
-        //   bitmap     0    1    2    3    4    5   ...
-        //   frame      A    B    A    B    A    B   ...
-        //   direction  N    N    NE   NE   E    E   ...
-        for (int d = 0; d < groups.length; d++) {
-            System.arraycopy(groups[d], 0, bitmaps, d * frames, frames);
-        }
-        Sprite sprite = new Sprite(bitmaps, colors);
-        Direction[] all = Direction.values();
-        for (int i = 0; i < all.length; i++) {
-            sprite.setFirstBitmapForDirection(all[i], i * groups.length / all.length * frames);
-        }
-        return sprite;
     }
 
     /** Intensities of the marks of a text drawing, in a square grid of its own size. */

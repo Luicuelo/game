@@ -4,6 +4,7 @@ import static engine.SpriteBuilder.mirrored;
 
 import engine.Palette;
 import engine.Sprite;
+import engine.Sprite.Directions;
 import engine.SpriteBuilder;
 
 /** The sprites of this game: its {@link Drawings} with their colours. In all, the scale is the cells of a bitmap per cell of the drawing. */
@@ -13,16 +14,16 @@ final class Sprites {
 
     /** The top of the head: no eyes from behind, two from the front and one in profile. */
     static Sprite head(int scale) {
-        return SpriteBuilder.spriteOfViews(new String[][][] {
-                {Drawings.HEAD_BACK}, {Drawings.HEAD_SIDE}, {Drawings.HEAD_FRONT}, {mirrored(Drawings.HEAD_SIDE)}
-        }, new Palette[] {Palette.LIME}, scale);
+        return SpriteBuilder.spriteOfDrawings(new String[][] {
+                Drawings.HEAD_BACK, Drawings.HEAD_SIDE, Drawings.HEAD_FRONT, mirrored(Drawings.HEAD_SIDE)
+        }, Directions.FOUR, new Palette[] {Palette.LIME}, scale);
     }
 
     /** The top of a segment: the bright V of its back from behind, the belly from the front, and plain sides. */
     static Sprite body(int scale) {
-        return SpriteBuilder.spriteOfViews(new String[][][] {
-                {Drawings.BODY_BACK}, {Drawings.BODY_SIDE}, {Drawings.BODY_FRONT}, {mirrored(Drawings.BODY_SIDE)}
-        }, new Palette[] {Palette.LIME}, scale);
+        return SpriteBuilder.spriteOfDrawings(new String[][] {
+                Drawings.BODY_BACK, Drawings.BODY_SIDE, Drawings.BODY_FRONT, mirrored(Drawings.BODY_SIDE)
+        }, Directions.FOUR, new Palette[] {Palette.LIME}, scale);
     }
 
     /**
@@ -32,16 +33,16 @@ final class Sprites {
     static Sprite legs(int scale) {
         String[][] front = Drawings.LEGS;    // the same from behind
         String[][] side = Drawings.LEGS_SIDE;
-        return SpriteBuilder.spriteOfViews(new String[][][] {
-                {front[0], front[1], front[2]},                                 // north
-                {side[0], side[1], side[2]},                                    // east
-                {front[0], front[1], front[2]},                                 // south
-                {mirrored(side[0]), mirrored(side[2]), mirrored(side[1])}       // west
-        }, new Palette[] {Palette.LIME, Palette.LIME, Palette.LIME}, scale);
+        return SpriteBuilder.spriteOfDrawings(new String[][] {
+                front[0], front[1], front[2],                                   // north
+                side[0], side[1], side[2],                                      // east
+                front[0], front[1], front[2],                                   // south
+                mirrored(side[0]), mirrored(side[2]), mirrored(side[1])         // west
+        }, Directions.FOUR, new Palette[] {Palette.LIME, Palette.LIME, Palette.LIME}, scale);
     }
 
     /** The apple: one red frame, the same whichever way it faces. */
     static Sprite apple(int scale) {
-        return SpriteBuilder.spriteOf(new String[][] {Drawings.APPLE}, new Palette[] {Palette.RED}, 1, scale);
+        return SpriteBuilder.spriteOf(new String[][] {Drawings.APPLE}, Directions.ONE, new Palette[] {Palette.RED}, scale);
     }
 }

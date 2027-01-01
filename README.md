@@ -68,9 +68,9 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `onMaterial()` tells it what to do before entering a material, such as `stay()` or `bounce()`, which also works against another entity, and `hasMaterial()` looks for one in a direction. `onAhead()` does the same before touching other entities, so that they do not go through each other. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
 | `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle. `turnRight()` and `turnLeft()` turn it with the keys. With `moveBySquares()` it takes it from square to square, without stopping or turning in between |
 | `Counter` | A number painted on the grid, for scores and lives |
-| `GameOver` | The words of the end, which grow with a sad tune: `show()` brings them out |
-| `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several entities can share it |
-| `SpriteBuilder` | Turns drawings made of text into sprites: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%). `spriteOf()` turns one drawing to every direction, `spriteOfViews()` takes a drawing for each view, `mirrored()` exchanges left and right, and `text()` writes words; see [How a sprite is turned](#how-a-sprite-is-turned) |
+| `GameOver` | The words of the end, which grow with a sad tune: each letter is an `Entity`, `letters()` gives them to be painted and `show()` brings them out |
+| `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. Its `Directions` say how many it has bitmaps for: 1, 4, 8 or 16. It never changes, so several entities can share it |
+| `SpriteBuilder` | Turns drawings made of text into sprites: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%). `spriteOf()` turns the drawings to every direction, `spriteOfDrawings()` takes those of all the directions already made, `mirrored()` exchanges left and right, and `letter()` makes a letter; see [How a sprite is turned](#how-a-sprite-is-turned) |
 | `CommonDrawings` | Letters, digits and an explosion, for any game |
 | `Palette` | Named colours as packed RGB, shared by the rules and the picture, no JavaFX dependency |
 | `Direction` | The sixteen directions, with turns and opposites |
@@ -205,9 +205,10 @@ build/                     compiled classes and resources (generated, not versio
   of `Game` calls them.
 - Draw pictures as text in `Drawings` and add a method to `Sprites` that
   returns them ready to stamp, as `hull(scale)` and `target(scale)` do:
-  call `SpriteBuilder.spriteOf` with one drawing and one colour per frame, and the number of
-  directions: 16, 8, 4, or 1 for a picture that never turns. If each view needs its own drawing, as the
-  head of the caterpillar, call `spriteOfViews`; for words, `text`.
+  call `SpriteBuilder.spriteOf` with one drawing and one colour per frame, and its
+  `Directions`: `SIXTEEN`, `EIGHT`, `FOUR`, or `ONE` for a picture that never turns. If each direction needs its own
+  drawings, as the head of the caterpillar, call `spriteOfDrawings` with all of them in a row: the frames of the
+  north, those of the next direction... It also takes a scale for each frame, for things that grow.
 - Write a class that extends `Entity`, in `Entities`, for each visible thing, and a
   method of `Entities` that makes it and puts it in its `Layer`, which says what it is painted over: how often and how
   much it moves, `ticksPerMove` and `cellsPerMove`, how often and how much it
@@ -229,8 +230,9 @@ build/                     compiled classes and resources (generated, not versio
   it look, at the end of every step, whether it touches any entity of a list, and do
   something with it: rectangles first, then cell by cell. `onNear(entities, distance, action)` does
   the same with those that are close, and `Entity.onCollision(ones, others, action)` sets one rule for a whole list. `setSolid()` leaves a
-  piece out, such as a flame, and `setHitRadius()` forgives the brushes. The animations start with the
-  state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
+  piece out, such as a flame, and `setHitRadius()` forgives the brushes. The animation of a piece starts when
+  the piece appears, and a change of state does not start it again if it was already seen. A state that lasts as
+  long as the frames of the piece it shows, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the entity.
 - For walls, water and the like, draw the ground as text and call `GroundBuilder.lay(cells, drawing, border, tiles)`: each
