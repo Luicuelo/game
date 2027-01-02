@@ -1,25 +1,24 @@
 package engine;
 
 /**
- * Points, lines, rectangles and circles over the background of a {@link CellGrid}, in palette indices.
- * This game does not use them: they are here for the next one.
+ * Points, lines, rectangles and circles on the ground of a world: each cell takes a colour in the background of the
+ * {@link CellGrid} and a material, so what is seen is what is there. For a ground drawn as text, see {@link GroundBuilder}.
  */
 public final class Shapes {
     private Shapes() {
     }
 
-    /** Paints one cell with the given palette index. */
-    public static void drawPoint(CellGrid cells, int cellX, int cellY, int value) {
-        requirePaletteValue(value);
-        cells.setBackground(cellX, cellY, value);
+    /** Gives one cell its colour and its material. */
+    public static void drawPoint(CellGrid cells, int cellX, int cellY, Palette color, Material material) {
+        cells.setBackground(cellX, cellY, color.getIndex());
+        cells.setMaterial(cellX, cellY, material);
     }
 
     /**
      * Traces a line between two cells with Bresenham's algorithm, with the
      * edges of {@link CellGrid}.
      */
-    public static void drawLine(CellGrid cells, int x0, int y0, int x1, int y1, int value) {
-        requirePaletteValue(value);
+    public static void drawLine(CellGrid cells, int x0, int y0, int x1, int y1, Palette color, Material material) {
         int dx = Math.abs(x1 - x0);
         int dy = Math.abs(y1 - y0);
         int stepX = (x0 < x1) ? 1 : -1;
@@ -29,7 +28,7 @@ public final class Shapes {
         int x = x0;
         int y = y0;
         while (true) {
-            cells.setBackground(x, y, value);
+            drawPoint(cells, x, y, color, material);
             if (x == x1 && y == y1) {
                 return;
             }
@@ -51,44 +50,42 @@ public final class Shapes {
      * @param rectWidth  width in cells, greater than zero
      * @param rectHeight height in cells, greater than zero
      */
-    public static void drawRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, int value) {
+    public static void drawRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, Palette color, Material material) {
         requirePositiveExtent(rectWidth, "Width");
         requirePositiveExtent(rectHeight, "Height");
         int right = cellX + rectWidth - 1;
         int bottom = cellY + rectHeight - 1;
-        drawLine(cells, cellX, cellY, right, cellY, value);
-        drawLine(cells, cellX, cellY, cellX, bottom, value);
-        drawLine(cells, cellX, bottom, right, bottom, value);
-        drawLine(cells, right, cellY, right, bottom, value);
+        drawLine(cells, cellX, cellY, right, cellY, color, material);
+        drawLine(cells, cellX, cellY, cellX, bottom, color, material);
+        drawLine(cells, cellX, bottom, right, bottom, color, material);
+        drawLine(cells, right, cellY, right, bottom, color, material);
     }
 
     /** Fills a whole rectangle. */
-    public static void fillRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, int value) {
-        requirePaletteValue(value);
+    public static void fillRect(CellGrid cells, int cellX, int cellY, int rectWidth, int rectHeight, Palette color, Material material) {
         requirePositiveExtent(rectWidth, "Width");
         requirePositiveExtent(rectHeight, "Height");
         int right = cellX + rectWidth - 1;
         for (int row = cellY; row < cellY + rectHeight; row++) {
-            fillSpan(cells, cellX, right, row, value);
+            fillSpan(cells, cellX, right, row, color, material);
         }
     }
 
     /** Draws the outline of a circle with the midpoint algorithm. */
-    public static void drawCircle(CellGrid cells, int centerX, int centerY, int radius, int value) {
-        requirePaletteValue(value);
+    public static void drawCircle(CellGrid cells, int centerX, int centerY, int radius, Palette color, Material material) {
         requireRadius(radius);
         int x = radius;
         int y = 0;
         int error = 1 - radius;
         while (x >= y) {
-            cells.setBackground(centerX + x, centerY + y, value);
-            cells.setBackground(centerX + y, centerY + x, value);
-            cells.setBackground(centerX - y, centerY + x, value);
-            cells.setBackground(centerX - x, centerY + y, value);
-            cells.setBackground(centerX - x, centerY - y, value);
-            cells.setBackground(centerX - y, centerY - x, value);
-            cells.setBackground(centerX + y, centerY - x, value);
-            cells.setBackground(centerX + x, centerY - y, value);
+            drawPoint(cells, centerX + x, centerY + y, color, material);
+            drawPoint(cells, centerX + y, centerY + x, color, material);
+            drawPoint(cells, centerX - y, centerY + x, color, material);
+            drawPoint(cells, centerX - x, centerY + y, color, material);
+            drawPoint(cells, centerX - x, centerY - y, color, material);
+            drawPoint(cells, centerX - y, centerY - x, color, material);
+            drawPoint(cells, centerX + y, centerY - x, color, material);
+            drawPoint(cells, centerX + x, centerY - y, color, material);
 
             y++;
             if (error < 0) {
@@ -101,17 +98,16 @@ public final class Shapes {
     }
 
     /** Fills a circle with horizontal spans. */
-    public static void fillCircle(CellGrid cells, int centerX, int centerY, int radius, int value) {
-        requirePaletteValue(value);
+    public static void fillCircle(CellGrid cells, int centerX, int centerY, int radius, Palette color, Material material) {
         requireRadius(radius);
         int x = radius;
         int y = 0;
         int error = 1 - radius;
         while (x >= y) {
-            fillSpan(cells, centerX - x, centerX + x, centerY + y, value);
-            fillSpan(cells, centerX - x, centerX + x, centerY - y, value);
-            fillSpan(cells, centerX - y, centerX + y, centerY + x, value);
-            fillSpan(cells, centerX - y, centerX + y, centerY - x, value);
+            fillSpan(cells, centerX - x, centerX + x, centerY + y, color, material);
+            fillSpan(cells, centerX - x, centerX + x, centerY - y, color, material);
+            fillSpan(cells, centerX - y, centerX + y, centerY + x, color, material);
+            fillSpan(cells, centerX - y, centerX + y, centerY - x, color, material);
 
             y++;
             if (error < 0) {
@@ -124,15 +120,9 @@ public final class Shapes {
     }
 
     /** Fills one row between two columns, with the edges of {@link CellGrid}. */
-    private static void fillSpan(CellGrid cells, int startX, int endX, int cellY, int value) {
+    private static void fillSpan(CellGrid cells, int startX, int endX, int cellY, Palette color, Material material) {
         for (int column = startX; column <= endX; column++) {
-            cells.setBackground(column, cellY, value);
-        }
-    }
-
-    private static void requirePaletteValue(int value) {
-        if (value < 0 || value > 0xFF) {
-            throw new IllegalArgumentException("Palette index must be between 0 and 255");
+            drawPoint(cells, column, cellY, color, material);
         }
     }
 

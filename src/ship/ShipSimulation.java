@@ -63,10 +63,7 @@ final class ShipSimulation extends Simulation {
         if (mouse.isKnown()) {
             ship.aimAt(mouse.column(), mouse.row());
         }
-        ship.step(iterations);
-        for (Target target : targets) {
-            target.step(iterations);
-        }
+        entities.step(iterations);
         fire(iterations);
     }
 

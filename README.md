@@ -60,12 +60,12 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Keyboard` | The keys held down right now (`isDown()`), the last one of them (`lastHeld()`) and the last one pressed, held or not (`lastPressed()`); the shell translates the toolkit's keys into its own |
 | `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
-| `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; the examples do not use them |
+| `Shapes` | Points, lines, rectangles and circles on the ground: each one gives its cells a colour and a `Material`. The snake makes its field with them |
 | `CellGrid` | Background and stamped layers, the material of each cell (`materialAt()`), the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
 | `Material` | What a cell is made of: nothing, wall, water. It says what the cell is; what happens there is up to the rules of each entity |
 | `GroundBuilder` | Lays the colours and the materials of the world from a drawing made of text, where each character is a square of several cells. What is left over around it is its border |
-| `Ground` | What `GroundBuilder` returns: the side of its squares and where their centres are, all of them or those of a material |
-| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `onMaterial()` tells it what to do before entering a material, such as `stay()` or `bounce()`, which also works against another entity, and `hasMaterial()` looks for one in a direction. `onAhead()` does the same before touching other entities, so that they do not go through each other. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
+| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`addStates()` adds the states and goes into the first one, `setDuration()` says how long one lasts and which one comes next, `setState()` changes the state, and `onStateEntered()` and `onStateExited()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near. `onMaterial()` tells it what to do before entering a material, such as `stay()` or `bounce()`, which also works against another entity, and `hasMaterial()` looks for one in a direction. `onAhead()` does the same before touching other entities, so that they do not go through each other. `addFixedPiece()` adds a piece that does not go round with the heading, `setHitRadius()` makes it collide by a small square instead of its picture, and `wouldCover()` looks for a free place |
+| `Layers` | The entities of a game, in layers, which each game extends with its `Entities`. `step()` gives all of them their tick, in the order in which they were assigned, and `paint()` paints them in the order of their enum |
 | `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle. `turnRight()` and `turnLeft()` turn it with the keys. With `moveBySquares()` it takes it from square to square, without stopping or turning in between |
 | `Counter` | A number painted on the grid, for scores and lives |
 | `GameOver` | The words of the end, which grow with a sad tune: each letter is an `Entity`, `letters()` gives them to be painted and `show()` brings them out |
@@ -89,7 +89,7 @@ Each example has the same classes, and so does `newgame`:
 |-------|--------------|
 | `ShipGame`, `SnakeGame`, `MarshGame`, `HiveGame`, `NewGame` | The one to run: it extends `Game` |
 | `ShipSimulation`, `SnakeSimulation`, `MarshSimulation`, `HiveSimulation`, `NewSimulation` | The rules, in a class that extends `Simulation`: what the player does, what happens when things touch, the lives and the score |
-| `Entities` | The factory of its entities, which are its nested classes: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... It keeps them in layers, and `paint()` paints them in the order of the enum `Layer` |
+| `Entities` | The factory of its entities, which are its nested classes: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire, explode... It extends `Layers`, and gives each one its layer with `assignToLayer()`: `step()` gives all of them their tick, and `paint()` paints them in the order of the enum `Layer` |
 | `Drawings`, `Sprites` | Its pictures as text, and the same with their colours, as sprites |
 | `Scoreboard` | In `snake`, the score and the lives; in `marsh`, the score of one tank |
 
@@ -215,16 +215,17 @@ build/                     compiled classes and resources (generated, not versio
   turns, `ticksPerTurn` (1 unless given) and `degreesPerTurn` (22.5 unless given). `addPiece(name, sprite, x, y, frameTicks)` gives it each
   of its sprites, at a position relative to its anchor, with the ticks that each frame
   is seen, and the name, a value of an
-  enum of its own, is how the other methods call that piece. The rules say
+  enum of its own that implements `PieceName`, is how the other methods call that piece. The rules say
   what the entity wants to its `pilot`: `aimAt()` to go to a cell and `setTargetTicksPerMove()`
   for its speed. An entity moves only in the eight main directions unless its pilot is told
-  `allowSixteenDirections()`, as the ship, or `allowAnyAngle()`, as its bullets. Call `step()` on every tick: the entity turns, moves
+  `allowSixteenDirections()`, as the ship, or `allowAnyAngle()`, as its bullets. The simulation calls `entities.step()` on every tick, and each entity in a `Layer` takes its own `step()`: it turns, moves
   and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
   its position at once, `face()` its direction and `showOnly()` its visible pieces.
-  Each entity has an enum of states, each lasting so many ticks, 0 for ever, and
-  `nextState()` is the one it goes into when a state lasts out. `setState()`
-  changes the state, and `enter()` and `exit()` say what the entity does on entering a
+  Each entity has an enum of states, which implements `StateName`. `addStates(State.values())` adds them all, after the pieces, and the
+  entity goes into the first one. `setDuration(name, ticks, next)` says how many ticks one lasts and the one that comes
+  after it; without it, a state lasts for ever. `animationTicks(piece)` gives the ticks of a state that lasts as long as an animation. `setState()`
+  changes the state, and `onStateEntered()` and `onStateExited()` say what the entity does on entering a
   state and on leaving it, as the explosion of a target does; what
   it does on each tick goes in its `step()`. `onCollision(entities, action)` makes
   it look, at the end of every step, whether it touches any entity of a list, and do
@@ -241,8 +242,10 @@ build/                     compiled classes and resources (generated, not versio
   Then say what each material does to each entity, as `tank.onMaterial(Material.WALL, tank::stay)`. The entity looks at
   each cell before entering it, with the square of `setHitRadius()` or, without one, the size of its main piece. Place it
   where that square is free. Add your materials to `Material`.
-- For a game of squares, ask the `Ground` that `GroundBuilder.lay()` returns where they are, place the entity in the
-  centre of one and call `pilot.moveBySquares(ground.squareSide())`. Then tell its pilot
+- To draw the ground with numbers instead of text, use `Shapes`, as the `Field` of the snake does: `fillRect(cells, x, y, width,
+  height, color, material)`.
+- For a game of squares, place the entity in the centre of one and call `pilot.moveBySquares(side)`: it counts the
+  others from there, and no one else has to know where they are. Then tell its pilot
   the way with `go(direction)`, whenever you like: it takes it in the next centre, and goes straight on until you give it another or call `stop()`, which waits in the next centre. What
   it has ahead, with `onMaterial()` and `onAhead()`, is looked at a whole square away, and only before setting out.
 - Choose which edges of the world are joined in the method `wrap()` of your `Game`: `Wrap.NONE`, `EW` or `ALL`.

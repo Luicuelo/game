@@ -70,10 +70,7 @@ final class MarshSimulation extends Simulation {
     public void step(long iterations) {
         drive(left, Key.A, Key.D, Key.W, Key.SPACE);
         drive(right, Key.LEFT, Key.RIGHT, Key.UP, Key.CONTROL);
-        for (Tank tank : tanks) {
-            tank.step(iterations);
-            tank.shell.step(iterations);
-        }
+        entities.step(iterations);
         // Once an explosion has been seen, both start again.
         if (left.state() == Tank.State.GONE || right.state() == Tank.State.GONE) {
             tanks.forEach(Tank::startRound);

@@ -69,9 +69,9 @@ final class HiveSimulation extends Simulation {
 
     @Override
     public void step(long iterations) {
-        gameOver.step(iterations);
         if (lives == 0) {
             gameOver.show();
+            gameOver.step(iterations);    // only the words move
             return;
         }
         leaf.drive(keyboard.isDown(Key.LEFT) || keyboard.isDown(Key.A),
@@ -79,8 +79,7 @@ final class HiveSimulation extends Simulation {
         if (keyboard.isDown(Key.SPACE)) {
             ball.setState(Ball.State.FLYING);
         }
-        leaf.step(iterations);
-        ball.step(iterations);
+        entities.step(iterations);
         // Without a comb left, there comes another hive.
         if (combs.stream().allMatch(comb -> comb.state() == Comb.State.BROKEN)) {
             combs.forEach(comb -> comb.setState(Comb.State.WHOLE));

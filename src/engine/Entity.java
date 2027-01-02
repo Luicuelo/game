@@ -2,7 +2,9 @@ package engine;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -15,25 +17,22 @@ import java.util.function.Consumer;
  *
  * <p>Each thing of a game extends this class, adds its pieces with
  * {@link #addPiece} and names them with an enum of its own. The methods about one piece take its
- * name.
+ * name. Its states are another enum of its own, added with {@link #addStates}.
  *
  * <p>One tick ({@link #step}) is shared with the pilot: the entity first checks the time of its
  * state, then asks the pilot to turn it, to move it and to bring its speed closer to the one it
  * wants. While moving, the pilot calls back {@link #advanceOneCell}, {@link #lookAhead},
- * {@link #startSquareMove} and {@link #halfSquareMove}. At the end the entity checks its rules of
+ * {@link #onSquareMoveStarted} and {@link #onSquareMoveHalfway}. At the end the entity checks its rules of
  * {@link #onCollision} and {@link #onNear}. The file is ordered by what the methods do: state,
  * pieces, position and movement, rules, geometry, and painting, which goes with {@link Piece}.
  */
 public class Entity {
-    /**
-     * A state of an entity. Each entity has an enum with its own.
-     */
-    public interface State {
-        /** Ticks it lasts, 0 for ever. */
-        int duration();
+    /** The name of a piece: each entity has an enum with its own. It is empty: it only keeps pieces and states apart. */
+    public interface PieceName {
+    }
 
-        /** The state the entity goes into when this one lasts out. */
-        State nextState();
+    /** The name of a state: each entity has an enum with its own. */
+    public interface StateName {
     }
 
     // Identity: the world where it lives, and what it is made of.
@@ -69,13 +68,17 @@ public class Entity {
     /** Takes the heading and the speed, little by little, to the ones the entity wants. */
     public final EntityPilot pilot;
 
-    // State: the one it is in, and since which iteration.
+    // State: the ones it has, the one it is in, since which iteration, and how long each one lasts.
 
+    /** The states it can be in, the initial one first. */
+    private List<StateName> states = List.of();
     /** The state it is in now, and the iteration it went into it. */
-    private State state;
+    private StateName state;
     private long stateStart;
     /** The iteration of the last step: the time the states are measured by. */
     private long now;
+    /** The states that end by themselves: see {@link #setDuration}. The others last until told otherwise. */
+    private final Map<StateName, Timing> timings = new HashMap<>();
 
     // Hit zone: with one, the entity collides by a square around its anchor instead of by the cells it paints.
 
@@ -118,34 +121,68 @@ public class Entity {
         this(cells, ticksPerMove, cellsPerMove, 1);
     }
 
-    // State: changing it, and how long it has lasted.
+    // State: adding them, how long each one lasts, changing it, and since when it is in it.
+
+    /** Ticks that a state lasts, and the one the entity goes into when they are over. */
+    private record Timing(int ticks, StateName next) {
+    }
+
+    /**
+     * Adds the states of the entity, all at once: {@code addStates(State.values())}. It goes into the first
+     * one, the initial one, so this comes after the pieces and whatever else {@link #onStateEntered} needs. All of them
+     * last until {@link #setState} changes them, unless {@link #setDuration} says otherwise.
+     */
+    public void addStates(StateName... names) {
+        states = List.of(names);
+        setState(names[0]);
+    }
+
+    /**
+     * From now on, a state of the entity ends by itself.
+     *
+     * @param name  value of the enum of the entity that names the state
+     * @param ticks ticks it lasts
+     * @param next  state the entity goes into when they are over
+     */
+    public void setDuration(StateName name, int ticks, StateName next) {
+        checkState(name);
+        checkState(next);
+        timings.put(name, new Timing(ticks, next));
+    }
+
+    private void checkState(StateName name) {
+        if (!states.contains(name)) {
+            throw new IllegalArgumentException("The entity has no state " + name + ": see addStates");
+        }
+    }
 
     /**
      * Changes the state of the entity: it leaves the one it is in, enters the new one, and the
      * time of the new one starts at the iteration of the last step.
      */
-    public void setState(State next) {
+    public void setState(StateName next) {
+        checkState(next);
         if (state == next) {
             return;
         }
         if (state != null) {
-            exit(state);
+            onStateExited(state);
         }
         state = next;
         stateStart = now;
-        enter(next);
+        onStateEntered(next);
     }
 
     /** What the entity does on entering a state: the parts it shows, its speed, its sounds. */
-    protected void enter(State state) {
+    protected void onStateEntered(StateName state) {
     }
 
     /** What the entity does on leaving a state. */
-    protected void exit(State state) {
+    protected void onStateExited(StateName state) {
     }
 
     /** The state the entity is in now. */
-    public State state() {
+    public StateName state() {
         return state;
     }
 
@@ -165,7 +202,7 @@ public class Entity {
      * @param y          the same, down
      * @param frameTicks ticks that each frame of its animation is seen
      */
-    public void addPiece(Enum<?> name, Sprite sprite, int x, int y, int frameTicks) {
+    public void addPiece(PieceName name, Sprite sprite, int x, int y, int frameTicks) {
         pieces.add(new Piece(name, sprite, x, y, frameTicks, true));
     }
 
@@ -176,16 +213,16 @@ public class Entity {
      * @param x cells from the anchor to its centre, to the right of the screen
      * @param y the same, down
      */
-    public void addFixedPiece(Enum<?> name, Sprite sprite, int x, int y, int frameTicks) {
+    public void addFixedPiece(PieceName name, Sprite sprite, int x, int y, int frameTicks) {
         pieces.add(new Piece(name, sprite, x, y, frameTicks, false));
     }
 
     /** Adds a piece that is a still picture, with only one frame. */
-    public void addPiece(Enum<?> name, Sprite sprite, int x, int y) {
+    public void addPiece(PieceName name, Sprite sprite, int x, int y) {
         addPiece(name, sprite, x, y, 1);
     }
 
-    private Piece piece(Enum<?> name) {
+    private Piece piece(PieceName name) {
         for (Piece piece : pieces) {
             if (piece.name == name) {
                 return piece;
@@ -198,7 +235,7 @@ public class Entity {
      * Shows these pieces of the entity and hides all the others. The animation of a piece starts when
      * it appears: one that was already seen goes on with its own.
      */
-    public void showOnly(Enum<?>... names) {
+    public void showOnly(PieceName... names) {
         List<Piece> chosen = Arrays.stream(names).map(this::piece).toList();
         for (Piece piece : pieces) {
             piece.show(chosen.contains(piece));
@@ -206,12 +243,17 @@ public class Entity {
     }
 
     /** The frame that a piece shows now, counted from 0. */
-    public int frame(Enum<?> name) {
+    public int frame(PieceName name) {
         return piece(name).frame();
     }
 
+    /** Ticks that the whole animation of a piece lasts, all its frames once: for a state that lasts as long, see {@link #setDuration}. */
+    public int animationTicks(PieceName name) {
+        return piece(name).animationTicks();
+    }
+
     /** Makes one piece of the entity collide or not. All of them do unless told otherwise. */
-    public void setSolid(Enum<?> name, boolean solid) {
+    public void setSolid(PieceName name, boolean solid) {
         piece(name).solid = solid;
     }
 
@@ -255,8 +297,9 @@ public class Entity {
      */
     public boolean step(long iterations) {
         now = iterations;
-        if (state != null && state.duration() > 0 && stateTicks() >= state.duration()) {
-            setState(state.nextState());
+        Timing timing = timings.get(state);
+        if (timing != null && stateTicks() >= timing.ticks) {
+            setState(timing.next);
         }
         pilot.turn(iterations);
         boolean moves = iterations % ticksPerMove == 0;
@@ -293,11 +336,11 @@ public class Entity {
     }
 
     /** What an entity that goes by squares does when it starts the move to the centre of the next one: a sound, a step. */
-    protected void startSquareMove() {
+    protected void onSquareMoveStarted() {
     }
 
     /** What it does halfway to the next centre: another step. */
-    protected void halfSquareMove() {
+    protected void onSquareMoveHalfway() {
     }
 
     /** Takes the anchor to a position. Past a joined edge of the world it comes back in on the opposite one; at any other it stops. */
@@ -710,7 +753,7 @@ public class Entity {
      */
     private final class Piece {
         /** The value of the enum of the entity that names it. */
-        private final Enum<?> name;
+        private final PieceName name;
         private final Sprite sprite;
         /**
          * Position relative to the anchor in each of the sixteen directions, north first:
@@ -726,7 +769,7 @@ public class Entity {
         /** Ticks that each frame of its animation is seen. */
         private final int frameTicks;
 
-        Piece(Enum<?> name, Sprite sprite, int x, int y, int frameTicks, boolean turns) {
+        Piece(PieceName name, Sprite sprite, int x, int y, int frameTicks, boolean turns) {
             this.name = name;
             this.sprite = sprite;
             this.frameTicks = frameTicks;
@@ -753,6 +796,11 @@ public class Entity {
          */
         private int frame() {
             return (int) ((now - shownSince) / frameTicks % sprite.frameCount());
+        }
+
+        /** Ticks that all its frames last, once. */
+        private int animationTicks() {
+            return sprite.frameCount() * frameTicks;
         }
 
         void paint() {

@@ -15,8 +15,6 @@ public final class GameOver {
     private static final String WORDS = "GAME OVER";
     /** The sizes, one after another: cells of the world per cell of the drawing. */
     private static final int[] SCALES = {1, 2, 3, 4, 5, 6};
-    /** Ticks that each size is seen. */
-    private static final int SIZE_TICKS = 10;
 
     private final List<Letter> letters = new ArrayList<>();
 
@@ -56,28 +54,10 @@ public final class GameOver {
      */
     private static final class Letter extends Entity {
         /** The pieces: the letter while it grows, one size per frame, and at its full size. */
-        private enum Part { GROWING, BIG }
+        private enum Piece implements PieceName { GROWING, BIG }
 
         /** The states, in order: hidden while the game goes on, growing through all the sizes, and still for ever. */
-        enum State implements Entity.State {
-            HIDDEN(0), GROWING(SCALES.length * SIZE_TICKS), STILL(0);
-
-            private final int ticks;
-
-            State(int ticks) {
-                this.ticks = ticks;
-            }
-
-            @Override
-            public int duration() {
-                return ticks;
-            }
-
-            @Override
-            public State nextState() {
-                return STILL;
-            }
-        }
+        enum State implements StateName { HIDDEN, GROWING, STILL }
 
         /** A minor scale going down, one note per size, each one a little shorter than the size. */
         private final Tune lament = new Tune(Instrument.TROMBONE, 130,
@@ -91,21 +71,22 @@ public final class GameOver {
             super(cells, 1, 0);    // its pilot never moves it: it is placed with each size
             this.sound = sound;
             this.place = place;
-            addPiece(Part.GROWING, SpriteBuilder.letter(letter, Palette.RED, SCALES), 0, 0, SIZE_TICKS);
-            addPiece(Part.BIG, SpriteBuilder.letter(letter, Palette.RED, SCALES[SCALES.length - 1]), 0, 0);
-            setState(State.HIDDEN);
+            addPiece(Piece.GROWING, SpriteBuilder.letter(letter, Palette.RED, SCALES), 0, 0, 10);    // ten ticks each frame
+            addPiece(Piece.BIG, SpriteBuilder.letter(letter, Palette.RED, SCALES[SCALES.length - 1]), 0, 0);
+            addStates(State.values());
+            setDuration(State.GROWING, animationTicks(Piece.GROWING), State.STILL);
         }
 
         @Override
-        protected void enter(Entity.State next) {
+        protected void onStateEntered(StateName next) {
             switch ((State) next) {
                 case HIDDEN -> showOnly();    // nothing
                 case GROWING -> {
-                    showOnly(Part.GROWING);
+                    showOnly(Piece.GROWING);
                     fitSize();    // the first one
                 }
                 case STILL -> {
-                    showOnly(Part.BIG);    // where it was
+                    showOnly(Piece.BIG);    // where it was
                     sound.slide(Instrument.TROMBONE, Note.D.hz(4), Note.C.hz(4), 1000);    // the last sob
                 }
             }
@@ -113,9 +94,9 @@ public final class GameOver {
 
         @Override
         public boolean step(long iterations) {
-            int lastFrame = frame(Part.GROWING);
+            int lastFrame = frame(Piece.GROWING);
             boolean moved = super.step(iterations);
-            if (state() == State.GROWING && frame(Part.GROWING) != lastFrame) {
+            if (state() == State.GROWING && frame(Piece.GROWING) != lastFrame) {
                 fitSize();
             }
             return moved;
@@ -123,7 +104,7 @@ public final class GameOver {
 
         /** Puts it where it goes in the words at the size it has now, with the words in the middle of the world, and plays the note of that size. */
         private void fitSize() {
-            int scale = SCALES[frame(Part.GROWING)];
+            int scale = SCALES[frame(Piece.GROWING)];
             int width = 6 * scale;    // five cells of the drawing and one of space
             place(cells.columns() / 2 + place * width, cells.rows() / 2);
             lament.playNext(sound);

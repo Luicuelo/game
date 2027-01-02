@@ -2,18 +2,13 @@ package snake;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 
 import engine.CellGrid;
 import engine.Direction;
+import engine.EntityPilot.Square;
 import engine.GameOver;
-import engine.Ground;
-import engine.Ground.Square;
-import engine.GroundBuilder;
-import engine.GroundBuilder.Tile;
 import engine.Keyboard;
 import engine.Material;
-import engine.Palette;
 import engine.Simulation;
 import engine.Sound;
 
@@ -21,6 +16,7 @@ import snake.Entities.Apple;
 import snake.Entities.Body;
 import snake.Entities.Head;
 import snake.Entities.SnakePart;
+import snake.Entities.Tail;
 
 /**
  * The rules of this example. How each thing looks, moves and sounds is in its own class, in {@link Entities}.
@@ -29,15 +25,15 @@ import snake.Entities.SnakePart;
  * apple it eats. If it bites itself it loses a life. The arrows or WASD turn it.
  */
 final class SnakeSimulation extends Simulation {
-    private final Ground ground;
+    private final Field field;
     private final Entities entities;
     private final Sound sound;
     private final Keyboard keyboard;
-    private final Random random = new Random();
     private final Head head;
     private final Apple apple;
-    /** The segments, from the one behind the head to the tail. */
+    /** The segments between the head and the tail, from the one behind the head on. */
     private final List<Body> bodies;
+    private final Tail tail;
     private final Scoreboard scoreboard;
     private final GameOver gameOver;
     private int score;
@@ -48,12 +44,11 @@ final class SnakeSimulation extends Simulation {
         this.sound = sound;
         this.keyboard = keyboard;
         scoreboard = new Scoreboard(cells);
-        ground = GroundBuilder.lay(cells, Drawings.FIELD,
-                new Tile('#', Palette.DARKBROWN, Material.WALL),
-                new Tile(' ', Palette.BACKGROUND, Material.NONE));
-        entities = new Entities(cells, ground, sound);
+        field = new Field(cells, Entities.SQUARE_SIDE);
+        entities = new Entities(cells, field, sound);
         head = entities.head();
         bodies = entities.bodies();
+        tail = entities.tail(head);
         apple = entities.apple();
         gameOver = entities.gameOver();
         placeApple();
@@ -61,42 +56,51 @@ final class SnakeSimulation extends Simulation {
         // To make them deadly, uncomment the second rule: the head stops, and the snake explodes.
         head.onMaterial(Material.WALL, head::stay);
         // head.onMaterial(Material.WALL, this::loseLife);
-        // The head reaches the apple: the snake grows behind the tail, the score goes up, and the apple goes somewhere else.
+        // The head reaches the apple: the snake grows in front of the tail, the score goes up, and the apple goes somewhere else.
         head.onCollision(List.of(apple), eaten -> {
-            SnakePart tail = bodies.isEmpty() ? head : bodies.get(bodies.size() - 1);
-            bodies.add(entities.body(tail));
+            SnakePart last = bodies.isEmpty() ? head : bodies.get(bodies.size() - 1);
+            Body body = entities.body(last);
+            bodies.add(body);
+            tail.follow(body);
             score += 10;
             placeApple();
         });
-        // The head bites a segment.
+        // The head bites a segment, or the tail.
         head.onCollision(bodies, body -> loseLife());
+        head.onCollision(List.of(tail), bitten -> loseLife());
     }
 
     /** The whole snake explodes, and it costs a life. */
     private void loseLife() {
         lives--;
-        head.setState(SnakePart.State.EXPLODING);
-        bodies.forEach(body -> body.setState(SnakePart.State.EXPLODING));
+        snake().forEach(part -> part.setState(SnakePart.State.EXPLODING));
+    }
+
+    /** All the parts of the snake, from the head to the tail. */
+    private List<SnakePart> snake() {
+        List<SnakePart> parts = new ArrayList<>();
+        parts.add(head);
+        parts.addAll(bodies);
+        parts.add(tail);
+        return parts;
     }
 
     @Override
     public void step(long iterations) {
-        gameOver.step(iterations);
         if (isOver()) {
             sound.stopAll();
             gameOver.show();
+            gameOver.step(iterations);    // only the words move
             return;
         }
         head.steer(directionOf(keyboard.lastPressed()));
-        head.step(iterations);
-        for (Body body : bodies) {    // from the head to the tail: each one sees the one in front leave
-            body.step(iterations);
-        }
-        // When the explosion ends the head starts again, alone, if there are lives left.
+        entities.step(iterations);
+        // When the explosion ends the head and the tail start again, alone, if there are lives left.
         if (head.state() == SnakePart.State.GONE) {
             bodies.clear();
             if (lives > 0) {
                 head.startLife();
+                tail.startLife(head);
             }
         }
     }
@@ -106,18 +110,17 @@ final class SnakeSimulation extends Simulation {
         return head.state() == SnakePart.State.GONE;
     }
 
-    /** Takes the apple to any square that the snake leaves free. If there is none, it is hidden. */
+    /** Takes the apple to any square that the snake leaves free. If none is found, the snake fills the field, and the apple is hidden. */
     private void placeApple() {
-        List<SnakePart> snake = new ArrayList<>(bodies);
-        snake.add(head);
-        List<Square> free = ground.squaresOf(Material.NONE).stream()
-                .filter(square -> !apple.wouldCover(square.column(), square.row(), snake)).toList();
-        if (free.isEmpty()) {
-            apple.showOnly();    // nothing
-            return;
+        List<SnakePart> snake = snake();
+        for (int tries = 0; tries < 1000; tries++) {
+            Square square = field.randomLocation();
+            if (!apple.wouldCover(square.column(), square.row(), snake)) {
+                apple.place(square.column(), square.row());
+                return;
+            }
         }
-        Square square = free.get(random.nextInt(free.size()));
-        apple.place(square.column(), square.row());
+        apple.setState(Apple.State.GONE);
     }
 
     /** The direction a key asks for; no key at all, or one that is not a direction, asks for none. */

@@ -27,8 +27,8 @@ final class Drawings {
             "   #######   ",
             "  #########  ",
             " #*********# ",
-            " #***#*#***# ",
-            " #****#****# ",
+            " #*********# ",
+            " #*********# ",
             " #*********# ",
             " #*********# ",
             "  #*******#  ",
@@ -65,8 +65,8 @@ final class Drawings {
             "   #*****#   "
     };
 
-    /** Body seen from behind (moving north): its back, where the tail shows as a bright V. */
-    static final String[] BODY_BACK = {
+    /** The last segment seen from behind (moving north): the tail shows as a bright V. From the other sides it is as the rest of the body. */
+    static final String[] TAIL_BACK = {
             "    #####    ",
             "   #*****#   ",
             "  #*******#  ",
@@ -79,7 +79,7 @@ final class Drawings {
             "    #####    "
     };
 
-    /** Body seen from the front (moving south): a brighter belly in the middle. */
+    /** Body seen from the front or from behind (moving south or north): brighter in the middle. */
     static final String[] BODY_FRONT = {
             "    #####    ",
             "   #*****#   ",
@@ -147,47 +147,86 @@ final class Drawings {
             }
     };
 
-    /** What the snake eats: an apple, with a shine on the left, a stem and a leaf on top. */
-    static final String[] APPLE = {
-            "             ",
-            "      x ##   ",
-            "      x###   ",
-            "      x      ",
-            "  ####x####  ",
-            " #*##******# ",
-            " #*#*******# ",
-            " #*********# ",
-            " #*********# ",
-            "  #*******#  ",
-            "   #*****#   ",
-            "    #####    ",
-            "             "
-    };
-
-    /** The field: each character is a square. Around it there is a wall (#), thicker above for the scoreboard. */
-    static final String[] FIELD = {
-            "##############################",
-            "##############################",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "#                            #",
-            "##############################"
+    /**
+     * What the snake eats: an apple, with a shine on the left, a stem and a leaf on top. Frame 0 is the
+     * apple as it is. In the others it seems to turn round once: the leaf goes behind the stem, and comes
+     * back by the left, the front and the right, and a bright band crosses the apple along with it.
+     */
+    static final String[][] APPLE = {
+            {
+                "             ",
+                "      x ##   ",
+                "      x###   ",
+                "      x      ",
+                "  ####x####  ",
+                " #*##******# ",
+                " #*#*******# ",
+                " #*********# ",
+                " #*********# ",
+                "  #*******#  ",
+                "   #*****#   ",
+                "    #####    ",
+                "             "
+            },
+            {
+                "             ",
+                "     *x*     ",
+                "     *x*     ",
+                "      x      ",
+                "  ####x####  ",
+                " #*##******# ",
+                " #*#*******# ",
+                " #*********# ",
+                " #*********# ",
+                "  #*******#  ",
+                "   #*****#   ",
+                "    #####    ",
+                "             "
+            },
+            {
+                "             ",
+                "   ## x      ",
+                "   ###x      ",
+                "      x      ",
+                "  ####x####  ",
+                " #####*****# ",
+                " ####******# ",
+                " ###*******# ",
+                " ##********# ",
+                "  #*******#  ",
+                "   #*****#   ",
+                "    #####    ",
+                "             "
+            },
+            {
+                "             ",
+                "      x      ",
+                "     ###     ",
+                "      #      ",
+                "  ####x####  ",
+                " #*##**###*# ",
+                " #*#*####**# ",
+                " #*#####***# ",
+                " ######****# ",
+                "  ####****#  ",
+                "   ##****#   ",
+                "    #####    ",
+                "             "
+            },
+            {
+                "             ",
+                "      x #    ",
+                "      x##    ",
+                "      x      ",
+                "  ####x####  ",
+                " #*##******# ",
+                " #*#****#### ",
+                " #*****###*# ",
+                " #****####*# ",
+                "  #**####*#  ",
+                "   ####**#   ",
+                "    #####    ",
+                "             "
+            }
     };
 }

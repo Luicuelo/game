@@ -1,7 +1,5 @@
 package engine;
 
-import engine.Ground.Square;
-
 /**
  * Takes an entity to what it wants. The entity only knows how it is now; the pilot knows the heading
  * and the speed it wants, and brings the real ones closer to them, a little each time.
@@ -9,8 +7,8 @@ import engine.Ground.Square;
  * <p>Those wanted values live here ({@link #targetHeading}, {@link #targetTicksPerMove}); the real
  * ones live in the {@link Entity} ({@code heading}, {@code ticksPerMove}). One tick ({@link Entity#step})
  * calls the pilot: {@link #turn}, {@link #move} and {@link #changeSpeed}. While moving, the pilot
- * calls back the entity ({@code advanceOneCell}, {@code lookAhead}, {@code startSquareMove},
- * {@code halfSquareMove}).
+ * calls back the entity ({@code advanceOneCell}, {@code lookAhead}, {@code onSquareMoveStarted},
+ * {@code onSquareMoveHalfway}).
  *
  * <p>There are two ways of going to a cell:
  * <ul>
@@ -26,6 +24,10 @@ import engine.Ground.Square;
  * and speed.
  */
 public final class EntityPilot {
+    /** The centre of a square, in cells of the world. */
+    public record Square(int column, int row) {
+    }
+
     private final Entity entity;
 
     // Turning: how often, how much, and between which directions. The entity has the real heading.
@@ -155,7 +157,7 @@ public final class EntityPilot {
             entity.advanceOneCell();
             cellsFromCentre = (cellsFromCentre + 1) % squareSide;
             if (cellsFromCentre == squareSide / 2) {
-                entity.halfSquareMove();
+                entity.onSquareMoveHalfway();
             }
         }
     }
@@ -171,7 +173,7 @@ public final class EntityPilot {
         }
         lastSquare = squareHere();
         lastWay = entity.direction();
-        entity.startSquareMove();
+        entity.onSquareMoveStarted();
         return true;
     }
 

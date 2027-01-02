@@ -21,9 +21,8 @@ public final class GroundBuilder {
      * @param drawing rows of characters, all of the same length
      * @param border  what there is around the drawing; its character can be in the drawing too
      * @param tiles   what each of the other characters means
-     * @return where the squares are, for the games that need them
      */
-    public static Ground lay(CellGrid cells, String[] drawing, Tile border, Tile... tiles) {
+    public static void lay(CellGrid cells, String[] drawing, Tile border, Tile... tiles) {
         int scale = Math.min(cells.columns() / drawing[0].length(), cells.rows() / drawing.length);
         if (scale == 0) {
             throw new IllegalArgumentException("The ground has " + drawing[0].length() + " x " + drawing.length
@@ -50,7 +49,6 @@ public final class GroundBuilder {
                 lay(cells, left + x, top + y, mark == border.mark ? border : tileOf(mark, tiles));
             }
         }
-        return new Ground(cells, left, top, scale, drawing[0].length(), drawing.length);
     }
 
     private static void lay(CellGrid cells, int column, int row, Tile tile) {

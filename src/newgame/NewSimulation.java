@@ -23,9 +23,10 @@ final class NewSimulation extends Simulation {
         // or when they have a wall or water ahead, with onMaterial().
     }
 
-    /** One tick of the game: read the keyboard and the mouse, and call step() on each entity. */
+    /** One tick of the game: read the keyboard and the mouse, and then all the entities take their tick. */
     @Override
     public void step(long iterations) {
+        entities.step(iterations);
     }
 
     /** The entities. */

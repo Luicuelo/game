@@ -360,8 +360,11 @@ Pintar no cambia nada en la entidad: moverse, girar y cambiar de estado se hacen
 en step(). Así el juego va igual aunque la pantalla pinte más o menos veces.
 
 El orden de pintado es el del enum Layer, en Entities: cada capa va encima de las
-anteriores. Entities apunta en su capa cada entidad que crea, y Entities.paint() las
+anteriores. Entities, que extiende Layers, apunta en su capa cada entidad que crea, y paint() las
 recorre en ese orden. Ninguna entidad pinta a otra.
+
+Los ticks los da Layers.step(), a todas, pero en el orden en que se apuntaron: la cabeza
+de la serpiente se pinta la última y se mueve la primera.
 
   1. Entity pide al sprite el bitmap de su dirección y su frame:
      bitmapOf(direction, frame)

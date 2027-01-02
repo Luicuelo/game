@@ -1,15 +1,13 @@
 package ship;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
 import engine.CellGrid;
-import engine.CommonDrawings;
 import engine.Direction;
 import engine.Entity;
+import engine.Layers;
 import engine.Palette;
 import engine.Sound;
 import engine.Sound.Instrument;
@@ -23,42 +21,27 @@ import engine.SpriteBuilder;
  * {@link Entity}.
  *
  * <p>It is also the factory that makes them: the rules ask it for the ship and the targets, and it gives
- * them the world where they live and the sound. It also keeps them in layers to paint them:
- * see {@link Layer}.
+ * them the world where they live and the sound. It also keeps them in layers, to give them their
+ * ticks and to paint them: see {@link Layer}.
  */
-final class Entities {
+final class Entities extends Layers<Entities.Layer> {
     /** Cells of a bitmap per cell of a drawing: one leaves everything as it is drawn, two doubles it. */
     private static final int SCALE = 1;
 
     /** The order of painting: each layer goes over the ones before it. */
-    private enum Layer {
+    enum Layer {
         TARGETS, BULLETS, SHIP
     }
 
-    private final CellGrid cells;
-    private final Sound sound;
-    /** The entities of each layer. An EnumMap goes through its keys in the order of the enum: the order of painting. */
-    private final Map<Layer, List<? extends Entity>> layers = new EnumMap<>(Layer.class);
-
     Entities(CellGrid cells, Sound sound) {
-        this.cells = cells;
-        this.sound = sound;
-    }
-
-    /** Paints all the entities, layer by layer. */
-    void paint() {
-        for (List<? extends Entity> layer : layers.values()) {
-            for (Entity entity : layer) {
-                entity.paint();
-            }
-        }
+        super(Layer.values(), cells, sound);
     }
 
     /** The ship of the player, in the middle of the world, with its bullets. */
     Ship ship() {
         Ship ship = new Ship(cells, sound);
-        layers.put(Layer.BULLETS, ship.bullets);
-        layers.put(Layer.SHIP, List.of(ship));
+        assignToLayer(ship.bullets, Layer.BULLETS);
+        assignToLayer(ship, Layer.SHIP);
         return ship;
     }
 
@@ -68,7 +51,7 @@ final class Entities {
         for (int i = 0; i < count; i++) {
             targets.add(new Target(cells, sound));
         }
-        layers.put(Layer.TARGETS, targets);
+        assignToLayer(targets, Layer.TARGETS);
         return targets;
     }
 
@@ -78,25 +61,13 @@ final class Entities {
      */
     static final class Ship extends Entity {
         /** The pieces of the ship. */
-        private enum Part { HULL, FLAME }
+        private enum Piece implements PieceName { HULL, FLAME }
 
         private static final Sprite HULL = Sprites.hull(SCALE);
         private static final Sprite FLAME = Sprites.flame(SCALE);
 
         /** The states of the ship: at rest, or with the thruster on. Both last until told otherwise. */
-        enum State implements Entity.State {
-            NORMAL, THRUSTING;
-
-            @Override
-            public int duration() {
-                return 0;
-            }
-
-            @Override
-            public State nextState() {
-                return NORMAL;
-            }
-        }
+        enum State implements StateName { NORMAL, THRUSTING }
 
         /** Ticks between one move and the next with the thruster off. */
         private static final int TICKS_PER_MOVE = 5;
@@ -112,13 +83,13 @@ final class Entities {
         private Ship(CellGrid cells, Sound sound) {
             super(cells, TICKS_PER_MOVE, 1, 3);    // it turns every three ticks: with more, it feels heavier
             this.sound = sound;
-            addPiece(Part.HULL, HULL, 0, 0);
-            addPiece(Part.FLAME, FLAME, 0, HULL.getHeight(0), 2);    // one hull below
-            setSolid(Part.FLAME, false);
+            addPiece(Piece.HULL, HULL, 0, 0);
+            addPiece(Piece.FLAME, FLAME, 0, HULL.getHeight(0), 2);    // one hull below
+            setSolid(Piece.FLAME, false);
             pilot.allowSixteenDirections();
             face(Direction.E);
             place(cells.columns() / 2, cells.rows() / 2);
-            setState(State.NORMAL);
+            addStates(State.values());
             for (int i = 0; i < 5; i++) {
                 bullets.add(new Bullet(this));
             }
@@ -126,15 +97,15 @@ final class Entities {
 
         /** What the ship shows, how fast it wants to go and what it sounds on entering each state. */
         @Override
-        protected void enter(Entity.State next) {
+        protected void onStateEntered(StateName next) {
             switch ((State) next) {
                 case NORMAL -> {
-                    showOnly(Part.HULL);
+                    showOnly(Piece.HULL);
                     pilot.setTargetTicksPerMove(TICKS_PER_MOVE);
                     sound.stop(ENGINE);
                 }
                 case THRUSTING -> {
-                    showOnly(Part.HULL, Part.FLAME);
+                    showOnly(Piece.HULL, Piece.FLAME);
                     pilot.setTargetTicksPerMove(1);
                 }
             }
@@ -144,9 +115,6 @@ final class Entities {
         public boolean step(long iterations) {
             if (state() == State.THRUSTING) {
                 sound.start(ENGINE, 1500);    // on every tick: a pause silences it
-            }
-            for (Bullet bullet : bullets) {
-                bullet.step(iterations);
             }
             return super.step(iterations);
         }
@@ -185,7 +153,7 @@ final class Entities {
     /** A bullet of the ship: it follows the mouse, turning very little, until it hits something or leaves the world. */
     static final class Bullet extends Entity {
         /** The only piece of the bullet. */
-        private enum Part { STICK }
+        private enum Piece implements PieceName { STICK }
 
         private static final Sprite STICK = Sprites.bullet(SCALE);
 
@@ -193,19 +161,7 @@ final class Entities {
         private static final Instrument LASER = new Instrument(Wave.PULSE, 0, 8, 2, 0);
 
         /** The states of a bullet: waiting in the ship, or in flight. Both last until told otherwise. */
-        enum State implements Entity.State {
-            READY, FLYING;
-
-            @Override
-            public int duration() {
-                return 0;
-            }
-
-            @Override
-            public State nextState() {
-                return READY;
-            }
-        }
+        enum State implements StateName { READY, FLYING }
 
         /** The ship that fires it. */
         private final Ship ship;
@@ -213,22 +169,22 @@ final class Entities {
         private Bullet(Ship ship) {
             super(ship.cells, 1, 0,    // it moves on every tick, but only once it is fired
                     1, 1);    // it turns on every tick, but too little to come back to the mouse
-            addPiece(Part.STICK, STICK, 0, 0);
+            addPiece(Piece.STICK, STICK, 0, 0);
             this.ship = ship;
             pilot.allowAnyAngle();
-            setState(State.READY);
+            addStates(State.values());
         }
 
         /** Only in flight is it seen, and only what is seen collides. */
         @Override
-        protected void enter(Entity.State next) {
+        protected void onStateEntered(StateName next) {
             switch ((State) next) {
                 case READY -> {
                     showOnly();    // nothing
                     setCellsPerMove(0);
                 }
                 case FLYING -> {
-                    showOnly(Part.STICK);
+                    showOnly(Piece.STICK);
                     setCellsPerMove(3);
                     leaveFromNose();
                     ship.sound.slide(LASER, 820, 110, 280);
@@ -260,34 +216,13 @@ final class Entities {
     /** A target: it blinks, still, until something hits it. Then it explodes, and appears somewhere else. */
     static final class Target extends Entity {
         /** The pieces of the target: only one is seen at a time. */
-        private enum Part { RINGS, EXPLOSION }
+        private enum Piece implements PieceName { RINGS, EXPLOSION }
 
         private static final Sprite RINGS = Sprites.target(SCALE);
         private static final Sprite EXPLOSION = SpriteBuilder.explosion(Palette.LIME, SCALE);
 
-        /** Ticks that each frame of the explosion is seen. */
-        private static final int EXPLOSION_FRAME_TICKS = 10;
-
         /** The states of the target: whole until it is hit, and exploding, as long as the frames of its explosion. */
-        enum State implements Entity.State {
-            WHOLE(0), EXPLODING(CommonDrawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS);
-
-            private final int ticks;
-
-            State(int ticks) {
-                this.ticks = ticks;
-            }
-
-            @Override
-            public int duration() {
-                return ticks;
-            }
-
-            @Override
-            public State nextState() {
-                return WHOLE;
-            }
-        }
+        enum State implements StateName { WHOLE, EXPLODING }
 
         private final Sound sound;
         private final Random random = new Random();
@@ -295,21 +230,22 @@ final class Entities {
         private Target(CellGrid cells, Sound sound) {
             super(cells, 1, 0);    // it never moves
             this.sound = sound;
-            addPiece(Part.RINGS, RINGS, 0, 0, 30);
-            addPiece(Part.EXPLOSION, EXPLOSION, 0, 0, EXPLOSION_FRAME_TICKS);
-            setSolid(Part.EXPLOSION, false);
-            setState(State.WHOLE);
+            addPiece(Piece.RINGS, RINGS, 0, 0, 30);
+            addPiece(Piece.EXPLOSION, EXPLOSION, 0, 0, 10);    // ten ticks each frame
+            setSolid(Piece.EXPLOSION, false);
+            addStates(State.values());
+            setDuration(State.EXPLODING, animationTicks(Piece.EXPLOSION), State.WHOLE);
         }
 
         @Override
-        protected void enter(Entity.State next) {
+        protected void onStateEntered(StateName next) {
             switch ((State) next) {
                 case WHOLE -> {
-                    showOnly(Part.RINGS);
+                    showOnly(Piece.RINGS);
                     placeAnywhere();
                 }
                 case EXPLODING -> {
-                    showOnly(Part.EXPLOSION);
+                    showOnly(Piece.EXPLOSION);
                     sound.play(Instrument.EXPLOSION, 600, 750);    // a low noise that dies away
                 }
             }
